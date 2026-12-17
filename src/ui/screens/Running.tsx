@@ -124,7 +124,7 @@ export function RunningScreen() {
 
       <Section title="Tes allures d’entraînement" />
       <div className="card pad">
-        <p className="small muted" style={{ marginTop: 0 }}>Calculées d’après {cur.source} (VDOT {cur.v.toFixed(1)}).</p>
+        <p className="small muted" style={{ marginTop: 0 }}>Calculées d’après {cur.source} (VDOT {cur.v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}).</p>
         {([['Récupération', zones.recuperation], ['Endurance fondamentale', zones.ef], ['Allure marathon', zones.marathon], ['Allure semi', zones.semi], ['Seuil', zones.seuil], ['Fractionné long (VMA)', zones.intervalle], ['Fractionné court', zones.repetition]] as const).map(([l, z]) => (
           <div key={l} className="row" style={{ padding: '8px 0', borderTop: '1px solid var(--hair)' }}><span className="grow small">{l}</span><span className="num">{fmtPace(z.min, false)}–{fmtPace(z.max)}</span></div>
         ))}
@@ -322,7 +322,7 @@ export function NewPlan({ goal: g0, targetSec: t0, weeks: w0 }: { goal?: string;
 
       <div className="card lux pad" style={{ marginTop: 8 }}>
         <div className="eyebrow">Analyse</div>
-        <p className="small" style={{ marginTop: 8 }}>Niveau actuel estimé d’après {cur.source} : {isRace(goal) ? `${RACE_LABEL[goal]} en ${fmtDuration(predictTime(cur.v, RACE_METERS[goal]))}` : `VDOT ${cur.v.toFixed(1)}`}.</p>
+        <p className="small" style={{ marginTop: 8 }}>Niveau actuel estimé d’après {cur.source} : {isRace(goal) ? `${RACE_LABEL[goal]} en ${fmtDuration(predictTime(cur.v, RACE_METERS[goal]))}` : `VDOT ${cur.v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}`}.</p>
         {f && <p className="small" style={{ margin: 0 }}><span className={`tag ${f.status === 'facile' || f.status === 'realiste' ? 'ok' : 'warn'}`} style={{ marginRight: 8 }}>{f.status === 'facile' ? 'Accessible' : f.status === 'realiste' ? 'Réaliste' : f.status === 'ambitieux' ? 'Ambitieux' : 'Très ambitieux'}</span>{f.message}</p>}
         {isRace(goal) && target && <p className="small muted" style={{ marginTop: 8, marginBottom: 0 }}>Allure objectif : {fmtPace(target / (RACE_METERS[goal] / 1000))}</p>}
       </div>
