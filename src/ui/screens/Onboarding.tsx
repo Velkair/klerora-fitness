@@ -8,7 +8,7 @@ import { fmtDuration, fmtPace, vdot } from '../../engine/pace';
 import { createPlan, defaultVdot } from '../../engine/running';
 import { generateProgram, generateSoftProgram } from '../../engine/strength';
 import { Icon } from '../Icon';
-import { Choice, DurationInput, Stepper } from '../ui';
+import { Choice, DateInput, DurationInput, Stepper } from '../ui';
 
 const GOAL_ICON: Record<Goal, string> = { forme: 'heart', perte_poids: 'flame', prise_muscle: 'dumbbell', endurance: 'route', vitesse: 'bolt', force: 'crown', mobilite: 'mobility', competition: 'trophy', bien_etre: 'leaf' };
 
@@ -183,7 +183,7 @@ export function Onboarding() {
                     </div>
                     <div className="grid2">
                       <div className="field" style={{ margin: 0 }}><label>Temps visé</label><DurationInput value={race.target} onChange={(v) => setRace({ ...race, target: v })} placeholder="1:44:59" /></div>
-                      <div className="field" style={{ margin: 0 }}><label>Date (facultatif)</label><input className="input" type="date" min={addDays(today(), 28)} value={race.date} onChange={(e) => setRace({ ...race, date: e.target.value })} /></div>
+                      <div className="field" style={{ margin: 0 }}><label>Date (facultatif)</label><DateInput min={addDays(today(), 28)} value={race.date} onChange={(v) => setRace({ ...race, date: v })} empty="Aucune" /></div>
                     </div>
                     {race.target ? <p className="small muted" style={{ marginTop: 10 }}>Soit {fmtPace(race.target / (RACE_METERS[race.distance] / 1000))} de moyenne · {fmtDuration(race.target, 'long')}</p> : null}
                   </>

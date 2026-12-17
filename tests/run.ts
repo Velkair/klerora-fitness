@@ -21,6 +21,7 @@ import { badges, recovery, runRecords, weekStreak, weekly } from '../src/engine/
 import { weekSchedule } from '../src/engine/schedule';
 import { addDays, mondayOf, today } from '../src/engine/dates';
 import { repasBaseRecipes } from '../src/repas/adapter';
+import { maskDigits, parseMasked } from '../src/ui/ui';
 
 let fails = 0, n = 0;
 const ok = (cond: unknown, msg: string) => { n++; if (!cond) { fails++; console.error('✗ ' + msg); } };
@@ -258,5 +259,9 @@ ok(parseCsv(`"Type d'activité","Date","Titre","Distance","Calories","Durée"\n"
   ok(tm.kcal === 2600 && tm.protein === 150 && tm.carbs === 350 && tm.fat === 70, 'Nutrition : chiffres personnalisés + dépense des séances');
   ok(targetsFor(prof, { nutritionMode: 'auto', manualTargets: { kcal: 1, protein: 1, carbs: 1, fat: 1, addTraining: false } }, 0).kcal === dailyTargets(prof, 0).kcal, 'Nutrition : mode automatique');
 }
+
+/* ---------- Saisie des temps au clavier numérique ---------- */
+ok(maskDigits('458') === '4:58' && maskDigits('4500') === '45:00' && maskDigits('14459') === '1:44:59' && maskDigits('1:44:59') === '1:44:59' && maskDigits('14000') === '1:40:00', 'Masque de saisie : « : » ajoutés automatiquement');
+ok(parseMasked('1:44:59') === 6299 && parseMasked('4:58') === 298 && parseMasked('45') === 2700 && parseMasked('4:75') === null && parseMasked('') === null, 'Masque de saisie : lecture');
 console.log(`${n - fails}/${n} vérifications réussies`);
 if (fails) process.exit(1);

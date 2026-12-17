@@ -10,7 +10,7 @@ import { feasibility, isRace, replan } from '../../engine/running';
 import { currentVdot } from '../../engine/coach';
 import { Icon } from '../Icon';
 import { useNav } from '../nav';
-import { DurationInput, Header, Section, Seg, Stepper, Toggle } from '../ui';
+import { DateInput, DurationInput, Header, Section, Seg, Stepper, Toggle } from '../ui';
 
 export function GoalsView() {
   const st = useStore();
@@ -22,7 +22,7 @@ export function GoalsView() {
   // Course
   const [goal, setGoal] = useState<RunGoal>(plan?.goal ?? '10k');
   const [target, setTarget] = useState<number | null>(plan?.targetSec ?? null);
-  const [date, setDate] = useState(plan?.raceDate ?? '');
+  const [date, setDate] = useState(plan?.raceDate && plan.raceDate >= today() ? plan.raceDate : '');
   const [spw, setSpw] = useState(plan?.sessionsPerWeek ?? p.runSessionsPerWeek);
   // Semaine
   const wt = settings.weeklyTargets;
@@ -35,6 +35,7 @@ export function GoalsView() {
 
   const applyRace = async () => {
     if (!plan) return;
+    if (date && date < addDays(today(), 21)) { toast('La date de course doit être au moins 3 semaines plus tard (ou laisse-la vide).', 'warn'); return; }
     const next = replan(plan, { goal, targetSec: isRace(goal) ? target ?? undefined : undefined, raceDate: isRace(goal) && date ? date : undefined, sessionsPerWeek: spw }, sessions);
     await upsert('plans', next);
     toast('Plan recalculé avec tes nouveaux objectifs');
@@ -62,7 +63,7 @@ export function GoalsView() {
           {isRace(goal) && (
             <div className="grid2">
               <div className="field"><label>Temps visé</label><DurationInput value={target} onChange={setTarget} placeholder="1:44:59" /></div>
-              <div className="field"><label>Date de course</label><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+              <div className="field"><label>Date de course</label><DateInput value={date} min={addDays(today(), 21)} onChange={setDate} empty="Facultative" /></div>
             </div>
           )}
           {isRace(goal) && target ? <p className="small" style={{ marginTop: -6, color: 'var(--gold)' }}>Allure : {fmtPace(target / (RACE_METERS[goal] / 1000))} · estimation actuelle {fmtDuration(predictTime(cur.v, RACE_METERS[goal]))}</p> : null}

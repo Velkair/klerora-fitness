@@ -14,7 +14,7 @@ import { Icon } from '../Icon';
 import { useNav } from '../nav';
 import { FEELINGS } from './Workout';
 import { SessionIcon } from './Home';
-import { Bars, DurationInput, Empty, Header, Progress, Section, Seg, Sheet, Stepper, Toggle } from '../ui';
+import { Bars, DateInput, DurationInput, Empty, Header, Progress, Section, Seg, Sheet, Stepper, Toggle } from '../ui';
 
 const PHASE_LABEL: Record<Phase, string> = { base: 'Base', developpement: 'Développement', specifique: 'Spécifique', allegement: 'Allègement', affutage: 'Affûtage', course: 'Semaine de course' };
 const PHASE_TAG: Record<Phase, string> = { base: '', developpement: 'gold', specifique: 'gold', allegement: 'ok', affutage: 'ok', course: 'warn' };
@@ -360,7 +360,7 @@ export function NewPlan({ goal: g0, targetSec: t0, weeks: w0 }: { goal?: string;
       {isRace(goal) && (
         <div className="grid2" style={{ marginTop: 18 }}>
           <div className="field"><label>Temps visé</label><DurationInput value={target} onChange={setTarget} placeholder="1:44:59" /></div>
-          <div className="field"><label>Date de course</label><input className="input" type="date" value={date} min={addDays(today(), 28)} onChange={(e) => setDate(e.target.value)} /></div>
+          <div className="field"><label>Date de course</label><DateInput value={date} min={addDays(today(), 28)} onChange={setDate} empty="Facultative" /></div>
         </div>
       )}
       {!date && <div className="card pad row" style={{ justifyContent: 'space-between', marginTop: isRace(goal) ? 0 : 18 }}><span className="label">Durée</span><Stepper value={weeks} onChange={setWeeks} min={4} max={24} unit="sem." /></div>}

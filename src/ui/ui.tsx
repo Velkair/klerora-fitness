@@ -4,7 +4,6 @@ import { figureSvg } from '../data/figure';
 import { poseOr } from '../data/poses';
 import { useStore } from '../data/store';
 import { Icon } from './Icon';
-import { parseDuration } from '../engine/pace';
 
 export function Toasts() {
   const { toasts } = useStore();
@@ -272,23 +271,66 @@ export function beep(sound: boolean, vibrate: boolean, long = false) {
   } catch { /* son indisponible */ }
 }
 
-/** Saisie de durée « mm:ss » ou « h:mm:ss » */
+/**
+ * Saisie d'une durée ou d'une allure au clavier numérique de l'iPhone (sans touche « : »).
+ * On tape seulement les chiffres, les « : » s'ajoutent tout seuls : 458 → 4:58, 4500 → 45:00, 14459 → 1:44:59.
+ */
+export function maskDigits(digits: string): string {
+  const d = digits.replace(/\D/g, '').replace(/^0+(?=\d{3})/, '').slice(0, 6);
+  if (d.length <= 2) return d;
+  const s = d.slice(-2), m = d.slice(-4, -2), h = d.slice(0, -4);
+  return h ? `${h}:${m.padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+export function parseMasked(txt: string): number | null {
+  const d = txt.replace(/\D/g, '');
+  if (!d) return null;
+  if (d.length <= 2) return +d * 60; // « 45 » seul = 45 minutes
+  const s = +d.slice(-2), m = +d.slice(-4, -2), h = +(d.slice(0, -4) || 0);
+  if (s >= 60 || (h > 0 && m >= 60)) return null;
+  return h * 3600 + m * 60 + s;
+}
+const fmtClock = (s: number | null) => (s === null ? '' : s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
+
 export function DurationInput({ value, onChange, placeholder }: { value: number | null; onChange: (s: number | null) => void; placeholder?: string }) {
-  const fmt = (s: number | null) => (s === null ? '' : s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
-  const [txt, setTxt] = useState(fmt(value));
-  useEffect(() => { setTxt(fmt(value)); }, [value]);
+  const [txt, setTxt] = useState(fmtClock(value));
+  const [focus, setFocus] = useState(false);
+  useEffect(() => { if (!focus) setTxt(fmtClock(value)); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const invalid = txt.replace(/\D/g, '').length > 2 && parseMasked(txt) === null;
   return (
-    <input
-      className="input num"
-      inputMode="numeric"
-      placeholder={placeholder ?? '0:00'}
-      value={txt}
-      onChange={(e) => setTxt(e.target.value)}
-      onBlur={() => {
-        const v = parseDuration(txt);
-        onChange(v);
-        setTxt(fmt(v));
-      }}
-    />
+    <div>
+      <input
+        className="input num"
+        inputMode="numeric"
+        pattern="[0-9:]*"
+        placeholder={placeholder ?? '0:00'}
+        value={txt}
+        style={invalid ? { borderColor: 'var(--danger)' } : undefined}
+        onFocus={() => setFocus(true)}
+        onChange={(e) => {
+          const t = maskDigits(e.target.value);
+          setTxt(t);
+          const v = parseMasked(t);
+          if (v !== null || !t) onChange(v);
+        }}
+        onBlur={() => {
+          setFocus(false);
+          const v = parseMasked(txt);
+          onChange(v);
+          setTxt(fmtClock(v));
+        }}
+      />
+      {focus && <div className="tiny" style={{ marginTop: 6, color: invalid ? 'var(--danger)' : 'var(--text-3)' }}>{invalid ? 'Secondes ou minutes au-delà de 59' : 'Tape seulement les chiffres : 14459 → 1:44:59'}</div>}
+    </div>
+  );
+}
+
+/** Date facultative : affiche clairement « Aucune date » quand le champ est vide (iOS montre sinon la date du jour) */
+export function DateInput({ value, onChange, min, max, empty = 'Aucune date' }: { value: string; onChange: (v: string) => void; min?: string; max?: string; empty?: string }) {
+  return (
+    <div style={{ position: 'relative' }}>
+      <input className="input" type="date" min={min} max={max} value={value} onChange={(e) => onChange(e.target.value)} style={!value ? { color: 'transparent' } : { paddingRight: 44 }} />
+      {!value && <span className="muted" style={{ position: 'absolute', left: 16, top: 0, bottom: 0, display: 'flex', alignItems: 'center', pointerEvents: 'none', fontSize: 17 }}>{empty}</span>}
+      {value && <button type="button" aria-label="Effacer la date" onClick={() => onChange('')} style={{ position: 'absolute', right: 8, top: 8, width: 36, height: 36, borderRadius: 18, color: 'var(--text-3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={16} /></button>}
+    </div>
   );
 }
