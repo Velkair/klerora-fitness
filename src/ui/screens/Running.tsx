@@ -186,7 +186,7 @@ function SemiCard({ plan, curV, source }: { plan: FullPlan; curV: number; source
         </div>
         <hr className="rule" />
         <p className="small" style={{ margin: 0 }}><b>Allègement</b> semaines {deload.join(', ') || '—'} · <b>Affûtage</b> semaines {taper.join(', ')}</p>
-        <p className="tiny muted" style={{ marginTop: 6, marginBottom: 0 }}>Gain visé : {(plan.goalVdot - plan.startVdot).toFixed(1)} pt de VDOT (réaliste sur {plan.weeks.length} semaines : ≈ {realisticGain(plan.weeks.length, plan.params.level).toFixed(1)}).</p>
+        <p className="tiny muted" style={{ marginTop: 6, marginBottom: 0 }}>Gain visé : {(plan.goalVdot - plan.startVdot).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} pt de VDOT (réaliste sur {plan.weeks.length} semaines : ≈ {realisticGain(plan.weeks.length, plan.params.level).toLocaleString('fr-FR', { maximumFractionDigits: 1 })}).</p>
       </div>
     </>
   );
