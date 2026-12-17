@@ -56,7 +56,7 @@ export function CloudBridge() {
       for (let w = 0; w < 3; w++) {
         for (const it of weekSchedule(addDays(mondayOf(today()), w * 7), st.profile!, st.activePlan, st.activeProgram, st.sessions)) {
           if (it.date < today() || it.date > addDays(today(), 13) || days.some((d) => d.date === it.date)) continue;
-          days.push({ date: it.date, type: it.kind === 'run' ? 'Course à pied' : 'Musculation', minutes: it.durationMin, long: (it.distanceKm ?? 0) >= 15 || it.durationMin >= 90 });
+          days.push({ date: it.date, type: it.kind === 'run' ? 'Course à pied' : it.style === 'yoga' || it.style === 'pilates' || it.style === 'mobilite' ? 'Autre' : 'Musculation', minutes: it.durationMin, long: (it.distanceKm ?? 0) >= 15 || it.durationMin >= 90 });
         }
       }
       void cloud.pushWorkoutsToRepas(days.sort((a, b) => a.date.localeCompare(b.date)));

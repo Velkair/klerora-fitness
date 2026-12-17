@@ -234,7 +234,7 @@ export function parseCsv(text: string): ImportedActivity[] {
   return lines.slice(1).map((l) => {
     const c = splitCsv(l, sep);
     const t = (c[cType] ?? '').toLowerCase();
-    const type: SessionType = /course|run|trail|tapis/.test(t) ? 'course' : /vélo|velo|cycl|bik/.test(t) ? 'velo' : /marche|walk|rando|hik/.test(t) ? 'marche' : /muscu|strength|renfo|cardio/.test(t) ? 'muscu' : /nata|swim/.test(t) ? 'natation' : /yoga|mobil|étire|stretch|pilates/.test(t) ? 'mobilite' : 'autre';
+    const type: SessionType = /course|run|trail|tapis/.test(t) ? 'course' : /vélo|velo|cycl|bik/.test(t) ? 'velo' : /marche|walk|rando|hik/.test(t) ? 'marche' : /muscu|strength|renfo|cardio/.test(t) ? 'muscu' : /nata|swim/.test(t) ? 'natation' : /yoga/.test(t) ? 'yoga' : /pilates/.test(t) ? 'pilates' : /mobil|étire|stretch/.test(t) ? 'mobilite' : 'autre';
     const distRaw = frNum(c[cDist]);
     const distanceM = distRaw === undefined ? undefined : type === 'natation' && distRaw > 50 ? distRaw : distRaw * 1000;
     const d = c[cDate] ?? '';

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" data-theme="sombre">
+<html lang="fr">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
@@ -8,12 +8,24 @@
 <meta name="theme-color" content="#09090a" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" id="sb" />
 <meta name="apple-mobile-web-app-title" content="Fitness" />
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <link rel="icon" type="image/png" href="icon-192.png" />
-<style>html,body{background:#09090a}</style>
+<script>
+/* Barre d'état iPhone adaptée au thème (texte blanc sur obsidienne, noir sur ivoire) */
+(function () {
+  try {
+    var t = localStorage.getItem('kf-theme') || 'auto';
+    var dark = t === 'sombre' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'sombre' : 'clair';
+    document.getElementById('sb').setAttribute('content', dark ? 'black-translucent' : 'default');
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#09090a' : '#f6f2ea');
+    document.documentElement.style.background = dark ? '#09090a' : '#f6f2ea';
+  } catch (e) {}
+})();
+</script>
 </head>
 <body>
 <div id="root"></div>

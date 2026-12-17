@@ -610,6 +610,146 @@ export const POSES: Record<string, PoseAnim> = {
     hold: true,
     frames: [S({ head: 22, na: [0, 0], fa: [-2, 0] })],
   },
+  // ---------- Yoga ----------
+  mountain: {
+    hold: true,
+    front: true,
+    frames: [S({ nl: { to: [62, A], bend: 'front', foot: 100 }, fl: { to: [58, A], bend: 'front', foot: -100 }, na: [160, 176], fa: [-160, -176], head: 0 })],
+  },
+  downdog: {
+    props: ['tapis'],
+    hold: true,
+    frames: [P({ hip: [52, 42], sh: [72, 64], head: 12, nl: { to: [30, A], bend: 'front', foot: 78 }, fl: { to: [29, A], bend: 'front', foot: 78 }, na: { to: [88, A + 2], bend: 'down' }, fa: { to: [87, A + 2], bend: 'down' } })],
+  },
+  warrior1: {
+    props: ['tapis'],
+    hold: true,
+    frames: [P({ hip: [58, 63], t: 0, nl: { to: [78, A], bend: 'front' }, fl: { to: [30, A], bend: 'down', foot: 70 }, na: [178, 178], fa: [176, 176] })],
+  },
+  warrior2: {
+    props: ['tapis'],
+    hold: true,
+    front: true,
+    frames: [P({ hip: [58, 63], t: 0, nl: { to: [86, A], bend: 'up', foot: 100 }, fl: { to: [30, A], bend: 'front', foot: -100 }, na: [90, 90], fa: [-90, -90] })],
+  },
+  triangle: {
+    props: ['tapis'],
+    hold: true,
+    front: true,
+    frames: [P({ hip: [58, 54], t: 62, nl: { to: [84, A], bend: 'front', foot: 100 }, fl: { to: [32, A], bend: 'front', foot: -100 }, na: { to: [80, 78], bend: 'down' }, fa: [180, 180] })],
+  },
+  tree: {
+    hold: true,
+    front: true,
+    frames: [S({ fl: { to: [59, A], bend: 'front', foot: -100 }, nl: [60, -51, -120], na: { to: [61, -3], bend: 'front' }, fa: { to: [59, -3], bend: 'back' } })],
+  },
+  chair_pose: {
+    props: ['tapis'],
+    hold: true,
+    frames: [P({ hip: [50, 64], t1: 28, t2: 30, nl: { to: [62, A], bend: 'front' }, fl: { to: [61, A], bend: 'front' }, na: [160, 162], fa: [158, 160] })],
+  },
+  boat: {
+    props: ['tapis'],
+    hold: true,
+    frames: [P({ hip: [56, 85], t1: -32, t2: -28, nl: [128, 128, 215], fl: [127, 127, 214], na: [92, 92], fa: [90, 90] })],
+  },
+  savasana: {
+    props: ['tapis'],
+    hold: true,
+    frames: [P({ hip: [62, BACK_Y], t: -90, nl: [88, 89, 175], fl: [87, 88, 174], na: [-96, -94], fa: [-97, -95] })],
+  },
+  // ---------- Pilates ----------
+  hundred: {
+    props: ['tapis'],
+    frames: [
+      P({ hip: [62, BACK_Y], t1: -80, t2: -58, head: 12, nl: [132, 132, 222], fl: [131, 131, 221], na: [76, 82], fa: [75, 81] }),
+      P({ hip: [62, BACK_Y], t1: -80, t2: -58, head: 12, nl: [132, 132, 222], fl: [131, 131, 221], na: [66, 70], fa: [65, 69] }),
+    ],
+    durationMs: 700,
+  },
+  roll_up: {
+    props: ['tapis'],
+    frames: [
+      P({ hip: [52, BACK_Y], t: -90, nl: [90, 90, 180], fl: [89, 89, 179], na: [-90, -90], fa: [-91, -91] }),
+      P({ hip: [52, BACK_Y], t1: 40, t2: 62, head: 10, nl: [90, 90, 180], fl: [89, 89, 179], na: [86, 88], fa: [85, 87] }),
+    ],
+    durationMs: 4200,
+  },
+  single_leg_stretch: {
+    props: ['tapis'],
+    frames: [
+      P({ hip: [62, BACK_Y], t1: -80, t2: -55, head: 12, nl: [205, 110, 200], fl: [112, 112, 200], na: { to: [62, 66], bend: 'up' }, fa: { to: [61, 67], bend: 'up' } }),
+      P({ hip: [62, BACK_Y], t1: -80, t2: -55, head: 12, fl: [205, 110, 200], nl: [112, 112, 200], na: { to: [62, 66], bend: 'up' }, fa: { to: [61, 67], bend: 'up' } }),
+    ],
+    durationMs: 1600,
+  },
+  leg_circle: {
+    props: ['tapis'],
+    frames: [
+      P({ hip: [62, BACK_Y], t: -90, nl: [178, 178, 268], fl: [90, 90, 180], na: [-80, -80], fa: [-82, -82] }),
+      P({ hip: [62, BACK_Y], t: -90, nl: [150, 150, 240], fl: [90, 90, 180], na: [-80, -80], fa: [-82, -82] }),
+      P({ hip: [62, BACK_Y], t: -90, nl: [200, 200, 290], fl: [90, 90, 180], na: [-80, -80], fa: [-82, -82] }),
+    ],
+    durationMs: 3000,
+  },
+  swimming: {
+    props: ['tapis'],
+    frames: [
+      P({ hip: [50, BACK_Y], t1: 86, t2: 80, head: -6, nl: [-98, -98, -8], fl: [-88, -88, 2], na: [100, 100], fa: [112, 112] }),
+      P({ hip: [50, BACK_Y], t1: 86, t2: 80, head: -6, nl: [-88, -88, 2], fl: [-98, -98, -8], na: [112, 112], fa: [100, 100] }),
+    ],
+    durationMs: 900,
+  },
+  side_leg_lift: {
+    props: ['tapis'],
+    front: true,
+    frames: [
+      P({ hip: [58, 84], t: -90, head: 30, nl: [90, 90, 180], fl: [91, 91, 181], na: [-92, 175], fa: [70, 100] }),
+      P({ hip: [58, 84], t: -90, head: 30, nl: [122, 122, 212], fl: [91, 91, 181], na: [-92, 175], fa: [70, 100] }),
+    ],
+    durationMs: 1800,
+  },
+  clam: {
+    props: ['tapis'],
+    front: true,
+    frames: [
+      P({ hip: [56, 84], t: -90, head: 30, nl: [110, 60, 150], fl: [111, 61, 151], na: [-92, 175], fa: [70, 100] }),
+      P({ hip: [56, 84], t: -90, head: 30, nl: [134, 64, 154], fl: [111, 61, 151], na: [-92, 175], fa: [70, 100] }),
+    ],
+    durationMs: 1800,
+  },
+  saw: {
+    props: ['tapis'],
+    frames: [
+      P({ hip: [44, BACK_Y], t: 2, nl: [90, 90, 180], fl: [89, 89, 179], na: [90, 90], fa: [-90, -90] }),
+      P({ hip: [44, BACK_Y], t1: 40, t2: 58, head: 10, nl: [90, 90, 180], fl: [89, 89, 179], na: [74, 80], fa: [-130, -130] }),
+    ],
+    durationMs: 3000,
+  },
+  teaser: {
+    props: ['tapis'],
+    frames: [
+      P({ hip: [58, BACK_Y], t: -90, nl: [92, 92, 180], fl: [91, 91, 179], na: [-90, -90], fa: [-91, -91] }),
+      P({ hip: [58, 85], t1: -30, t2: -26, nl: [128, 128, 215], fl: [127, 127, 214], na: [130, 130], fa: [128, 128] }),
+    ],
+    durationMs: 3600,
+  },
+  criss_cross: {
+    props: ['tapis'],
+    frames: [
+      P({ hip: [62, BACK_Y], t1: -78, t2: -50, head: 12, nl: [205, 110, 200], fl: [112, 112, 200], na: [-150, 70], fa: [-150, 70] }),
+      P({ hip: [62, BACK_Y], t1: -78, t2: -50, head: 12, fl: [205, 110, 200], nl: [112, 112, 200], na: [-150, 70], fa: [-150, 70] }),
+    ],
+    durationMs: 1800,
+  },
+  spine_stretch: {
+    props: ['tapis'],
+    frames: [
+      P({ hip: [44, BACK_Y], t: 2, nl: [90, 90, 180], fl: [89, 89, 179], na: [90, 90], fa: [88, 88] }),
+      P({ hip: [44, BACK_Y], t1: 30, t2: 62, head: 18, nl: [90, 90, 180], fl: [89, 89, 179], na: [86, 88], fa: [84, 86] }),
+    ],
+    durationMs: 3600,
+  },
 };
 
 export const poseOr = (key: string): PoseAnim => POSES[key] ?? POSES.squat;

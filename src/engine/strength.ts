@@ -1,6 +1,7 @@
 // Générateur de programmes de renforcement / musculation et règles de progression
 import { available, EXERCISES, exById } from '../data/exercises';
-import type { Duration, Equipment, Exercise, Goal, Level, Location, Profile, Program, ProgramDay, ProgramItem, Session } from '../data/types';
+import type { Duration, Equipment, Exercise, Goal, Level, Location, Profile, Program, ProgramDay, ProgramItem, ProgramStyle, Session } from '../data/types';
+import type { Routine } from '../data/routines';
 import { GOAL_SHORT } from '../data/types';
 import { uid } from './dates';
 
@@ -154,6 +155,7 @@ export function generateProgram(o: ProgramOptions): Program {
     );
     days.splice(Math.max(1, o.frequency));
   }
+  const style: ProgramStyle | undefined = o.goal === 'mobilite' ? 'mobilite' : undefined;
   const tips: string[] = [
     'Échauffe-toi toujours 5 à 8 minutes avant la première série.',
     'La technique passe avant la charge : arrête la série si la forme se dégrade.',
@@ -166,6 +168,7 @@ export function generateProgram(o: ProgramOptions): Program {
   return {
     id: uid(),
     name: o.name ?? `${o.goal === 'competition' ? 'Renfo coureur' : GOAL_SHORT[o.goal]} · ${days.length}×/semaine · ${o.duration} min`,
+    style,
     goal: o.goal,
     level: o.level,
     durationMin: o.duration,
@@ -194,7 +197,11 @@ export function progressionRules(goal: Goal): string[] {
 }
 
 /** Séance ponctuelle centrée sur une zone (utilisée par le coach) */
-export function quickWorkout(focus: 'jambes' | 'haut' | 'abdos' | 'full' | 'cardio' | 'mobilite' | 'dos' | 'pectoraux' | 'bras' | 'fessiers' | 'epaules', duration: Duration, profile: Pick<Profile, 'level' | 'equipment' | 'location' | 'goals'>): Program {
+export function quickWorkout(focus: 'jambes' | 'haut' | 'abdos' | 'full' | 'cardio' | 'mobilite' | 'dos' | 'pectoraux' | 'bras' | 'fessiers' | 'epaules' | 'yoga' | 'pilates', duration: Duration, profile: Pick<Profile, 'level' | 'equipment' | 'location' | 'goals'>): Program {
+  if (focus === 'yoga' || focus === 'pilates' || focus === 'mobilite') {
+    const p = generateSoftProgram([focus], duration, profile.level, 1);
+    return { ...p, name: p.days[0].name, active: false, custom: true };
+  }
   const map: Record<string, Pattern[]> = {
     jambes: ['squat', 'lunge', 'hinge', 'glute', 'calves', 'core', 'squat'],
     fessiers: ['glute', 'hinge', 'lunge', 'squat', 'core2'],
@@ -292,3 +299,121 @@ export function estimateKcal(met: number, kg: number, sec: number) {
 }
 
 export const exercisesFor = (goal: Goal) => EXERCISES.filter((e) => e.goals.includes(goal));
+
+
+/* ---------- Yoga, Pilates, mobilité : séances guidées chronométrées ---------- */
+type Soft = 'yoga' | 'pilates' | 'mobilite';
+const FLOW: Record<Soft, { open: string[]; main: string[][]; close: string[] }> = {
+  yoga: {
+    open: ['respiration', 'chat_vache', 'yoga_montagne'],
+    main: [
+      ['yoga_chien_tete_en_bas', 'yoga_guerrier_1', 'yoga_guerrier_2', 'yoga_triangle', 'yoga_arbre', 'yoga_chaise'],
+      ['cobra', 'yoga_bateau', 'pigeon', 'papillon', 'etirement_ischios', 'rotation_thoracique', 'pilates_pont', 'posture_enfant'],
+    ],
+    close: ['yoga_savasana'],
+  },
+  pilates: {
+    open: ['respiration', 'pilates_pont'],
+    main: [
+      ['pilates_hundred', 'pilates_single_leg_stretch', 'pilates_roll_up', 'pilates_criss_cross', 'dead_bug', 'yoga_bateau', 'pilates_teaser'],
+      ['pilates_cercles_jambe', 'pilates_elevations_laterales', 'pilates_coquillage', 'pilates_swimming', 'bird_dog', 'pilates_spine_stretch', 'pilates_scie', 'gainage_lateral'],
+    ],
+    close: ['posture_enfant'],
+  },
+  mobilite: {
+    open: ['marche_active', 'cercles_bras'],
+    main: [
+      ['cercles_hanches', 'etirement_psoas', 'meilleur_etirement', 'mobilite_chevilles', 'balances_jambes'],
+      ['chat_vache', 'rotation_thoracique', 'pigeon', 'etirement_ischios', 'papillon', 'cobra', 'etirement_mollets'],
+    ],
+    close: ['respiration'],
+  },
+};
+const SOFT_LABEL: Record<Soft, string> = { yoga: 'Yoga', pilates: 'Pilates', mobilite: 'Mobilité' };
+
+/** Une séance guidée qui remplit la durée demandée (maintiens de 45 s à 2 min selon le niveau) */
+export function softDay(style: Soft, duration: Duration, level: Level, variant = 0, id = 'j1'): ProgramDay {
+  const lv = LV(level);
+  const hold = style === 'pilates' ? 50 + lv * 10 : 45 + lv * 15;
+  const budget = duration * 60;
+  const f = FLOW[style];
+  const ok = (eid: string) => { const e = exById(eid); return !!e && LV(e.level) <= lv; };
+  const rot = <T,>(a: T[], k: number) => a.map((_, i) => a[(i + k) % a.length]);
+  const items: ProgramItem[] = [];
+  let used = 0;
+  const push = (eid: string, sec: number) => {
+    const e = exById(eid)!;
+    const total = e.unilateral ? sec * 2 : sec;
+    items.push({ exerciseId: eid, sets: 1, reps: `${total} s`, restSec: 0, note: e.unilateral ? 'Les deux côtés' : undefined });
+    used += total + 8;
+  };
+  for (const eid of f.open.slice(0, duration >= 30 ? 2 : 1)) push(eid, duration >= 30 ? 60 : 45);
+  const closeSec = style === 'yoga' ? Math.min(240, Math.max(90, budget * 0.08)) : 60;
+  const pools = f.main.map((pool, k) => rot(pool.filter(ok), variant * (k + 2)));
+  let round = 0;
+  while (used + closeSec < budget - 20 && round < 6) {
+    let added = false;
+    for (const pool of pools) for (const eid of pool) {
+      if (used + closeSec >= budget - 20) break;
+      if (items.filter((x) => x.exerciseId === eid).length > round) continue;
+      push(eid, Math.round(hold * (round ? 0.8 : 1)));
+      added = true;
+    }
+    if (!added) break;
+    round++;
+  }
+  push(f.close[0], Math.round(closeSec));
+  const focus = style === 'yoga' ? (variant % 2 ? 'Souplesse et détente' : 'Énergie et équilibre') : style === 'pilates' ? (variant % 2 ? 'Fessiers, dos et posture' : 'Sangle abdominale et contrôle') : 'Hanches, dos et chevilles';
+  return { id, name: `${SOFT_LABEL[style]} ${duration} min${variant ? ' · ' + String.fromCharCode(65 + (variant % 3)) : ''}`, focus, style, items };
+}
+
+/** Programme yoga / Pilates / mobilité (ou alternance) */
+export function generateSoftProgram(styles: Soft[], duration: Duration, level: Level, frequency: number, goal: Goal = 'bien_etre'): Program {
+  const st = styles.length ? styles : ['yoga' as Soft];
+  const days: ProgramDay[] = Array.from({ length: Math.max(1, Math.min(6, frequency)) }, (_, i) => softDay(st[i % st.length], duration, level, Math.floor(i / st.length) + (i % 2), `j${i + 1}`));
+  const name = st.length > 1 ? st.map((x) => SOFT_LABEL[x]).join(' & ') : SOFT_LABEL[st[0]];
+  return {
+    id: uid(),
+    name: `${name} · ${days.length}×/semaine · ${duration} min`,
+    style: st[0],
+    goal,
+    level,
+    durationMin: duration,
+    location: 'domicile',
+    equipment: ['tapis'],
+    frequency: days.length,
+    weeks: 8,
+    days,
+    tips: [
+      'Respire lentement par le nez : la respiration guide chaque mouvement.',
+      'Cherche une sensation d’étirement agréable, jamais une douleur.',
+      st.includes('pilates') ? 'En Pilates, la qualité prime : peu de répétitions, parfaitement contrôlées.' : 'En yoga, tiens chaque posture sans forcer et relâche en expirant.',
+      'Un tapis et éventuellement un coussin ou un bloc suffisent.',
+    ],
+    progression: [
+      'Semaines 1-2 : découvre les postures, version la plus simple.',
+      'Semaines 3-5 : allonge chaque maintien de 10 s, approfondis doucement.',
+      'Semaines 6-8 : passe aux variantes de niveau supérieur ou à des séances plus longues.',
+    ],
+    createdAt: new Date().toISOString(),
+    active: true,
+  };
+}
+
+/** Convertit une journée de programme guidée en routine chronométrée */
+export function dayToRoutine(program: Program, day: ProgramDay): Routine {
+  const style = (day.style ?? program.style ?? 'mobilite') as ProgramStyle;
+  return {
+    id: `prog:${program.id}:${day.id}`,
+    name: day.name,
+    kind: style === 'yoga' ? 'yoga' : style === 'pilates' ? 'pilates' : 'mobilite',
+    when: day.focus,
+    steps: day.items.map((it) => {
+      const r = parseRange(it.reps);
+      const ex = exById(it.exerciseId);
+      const sec = r.timed ? r.max * it.sets : Math.max(30, r.max * 5 * it.sets);
+      return { exerciseId: it.exerciseId, sec, bothSides: ex?.unilateral, note: r.timed ? it.note : `${it.sets > 1 ? it.sets + ' × ' : ''}${it.reps} répétitions${it.note ? ' · ' + it.note : ''}` };
+    }),
+  };
+}
+export const isGuided = (program: Program, day?: ProgramDay) => !!(day?.style ?? program.style) && (day?.style ?? program.style) !== 'renfo';

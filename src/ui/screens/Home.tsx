@@ -3,18 +3,18 @@ import { useMemo } from 'react';
 import { useStore } from '../../data/store';
 import { GOAL_LABEL, RACE_LABEL, RACE_METERS, SESSION_TYPE_LABEL } from '../../data/types';
 import { DAYS_1, addDays, daysBetween, fmtDate, greeting, mondayOf, relDay, today, weekday } from '../../engine/dates';
-import { dailyTargets, planMacros, sumMacros, trainingOfDay } from '../../engine/nutrition';
+import { planMacros, sumMacros, targetsFor, trainingOfDay } from '../../engine/nutrition';
 import { fmtDuration, fmtKm, fmtPace, predictTime } from '../../engine/pace';
 import { isRace } from '../../engine/running';
 import { nextPlanned, weekSchedule } from '../../engine/schedule';
 import { recovery, runRecords, weekStreak } from '../../engine/stats';
 import { currentVdot } from '../../engine/coach';
 import { Icon } from '../Icon';
-import { useNav } from '../nav';
+import { startDay, useNav } from '../nav';
 import { Header, Progress, Ring, Section } from '../ui';
 
 export function SessionIcon({ type }: { type: string }) {
-  const icon = type === 'course' ? 'run' : type === 'muscu' ? 'dumbbell' : type === 'mobilite' ? 'mobility' : type === 'velo' ? 'route' : type === 'marche' ? 'route' : 'bolt';
+  const icon = type === 'course' ? 'run' : type === 'muscu' ? 'dumbbell' : type === 'mobilite' ? 'mobility' : type === 'yoga' ? 'lotus' : type === 'pilates' ? 'shield' : type === 'velo' ? 'route' : type === 'marche' ? 'route' : type === 'natation' ? 'drop' : 'bolt';
   return <span className="medallion"><Icon name={icon} size={20} /></span>;
 }
 
@@ -29,17 +29,18 @@ export function HomeScreen() {
   const next = useMemo(() => nextPlanned(now, p, activePlan, activeProgram, sessions), [now, p, activePlan, activeProgram, sessions]);
   const weekSessions = sessions.filter((s) => s.date.slice(0, 10) >= monday && s.date.slice(0, 10) < addDays(monday, 7));
   const weekKm = weekSessions.filter((s) => s.type === 'course').reduce((t, s) => t + (s.distanceM ?? 0), 0) / 1000;
-  const plannedKm = activePlan?.weeks.find((w) => w.start === monday)?.km ?? p.runKmPerWeek;
+  const plannedKm = settings.weeklyTargets.km ?? activePlan?.weeks.find((w) => w.start === monday)?.km ?? p.runKmPerWeek;
   const weekTime = weekSessions.reduce((t, s) => t + s.durationSec, 0);
-  const target = Math.max(p.sessionsPerWeek, week.length);
+  const wt = settings.weeklyTargets;
+  const target = wt.sessions ?? Math.max(p.sessionsPerWeek, week.length);
   const rec = recovery(sessions);
   const streak = weekStreak(sessions);
   const cur = currentVdot({ profile: p, sessions, plan: activePlan });
   const records = runRecords(sessions).filter((r) => r.distance !== '1k');
 
   // Nutrition du jour
-  const tr = trainingOfDay(now, sessions, week.filter((w) => w.date === now && !w.doneSessionId).map((w) => ({ type: w.kind === 'run' ? 'course' : 'muscu', durationMin: w.durationMin, distanceKm: w.distanceKm })), p.weightKg);
-  const targets = dailyTargets(p, tr.kcal);
+  const tr = trainingOfDay(now, sessions, week.filter((w) => w.date === now && !w.doneSessionId).map((w) => ({ type: w.kind === 'run' ? 'course' : w.style && w.style !== 'renfo' ? w.style : 'muscu', durationMin: w.durationMin, distanceKm: w.distanceKm })), p.weightKg);
+  const targets = targetsFor(p, st.settings, tr.kcal);
   const eaten = sumMacros(foodlog.filter((f) => f.date === now).map((f) => f.macros));
   const dp = dayplans.find((d) => d.date === now);
   const plannedKcal = dp ? planMacros(dp, recipeById).kcal : 0;
@@ -50,7 +51,7 @@ export function HomeScreen() {
 
   const startNext = () => {
     if (!next) return;
-    if (next.kind === 'muscu' && next.programId && next.day) nav.open({ kind: 'workout', program: st.programs.find((x) => x.id === next.programId)!, dayId: next.day.id });
+    if (next.kind === 'muscu' && next.programId && next.day) startDay(nav, st.programs.find((x) => x.id === next.programId)!, next.day.id);
     else if (next.run) nav.go('running', { k: 'runSession', runId: next.run.id });
   };
 
@@ -61,7 +62,8 @@ export function HomeScreen() {
       <h1 className="h1" style={{ marginBottom: 20 }}>{greeting()}, <span className="gold-text">{p.name}</span></h1>
 
       {/* Objectif principal */}
-      <div className="card hero" style={{ marginBottom: 14 }}>
+      <button className="card hero" style={{ marginBottom: 14, width: '100%', textAlign: 'left', display: 'block' }} onClick={() => nav.go('moi', { k: 'goals' })}>
+        <span style={{ position: 'absolute', top: 18, right: 18, color: '#d4b26a', zIndex: 1 }}><Icon name="edit" size={17} /></span>
         <div className="eyebrow">Objectif principal</div>
         {race ? (
           <>
@@ -95,21 +97,21 @@ export function HomeScreen() {
             <p className="small muted" style={{ marginTop: 8 }}>{activeProgram ? `Programme « ${activeProgram.name} »` : 'Crée ton programme dans l’onglet Entraîner.'}</p>
           </>
         )}
-      </div>
+      </button>
 
       {/* Prochaine séance */}
       <Section title="Prochaine séance" action="Agenda" onAction={() => nav.go('moi', { k: 'history' })} />
       {next ? (
         <div className="card lux pad">
           <div className="row">
-            <SessionIcon type={next.kind === 'run' ? 'course' : 'muscu'} />
+            <SessionIcon type={next.kind === 'run' ? 'course' : next.style && next.style !== 'renfo' ? next.style : 'muscu'} />
             <div className="grow">
               <div className="small" style={{ color: 'var(--gold)', fontWeight: 600 }}>{relDay(next.date)} · {next.durationMin} min</div>
               <div className="h3 ellipsis">{next.title}</div>
               <div className="small muted ellipsis">{next.sub}{next.run ? ` · ${fmtPace(next.run.pace.min, false)}–${fmtPace(next.run.pace.max)}` : ''}</div>
             </div>
           </div>
-          <button className="btn block" style={{ marginTop: 16 }} onClick={startNext}><Icon name="play" size={18} fill />{next.kind === 'run' ? 'Voir la séance' : 'Commencer'}</button>
+          <button className="btn block" style={{ marginTop: 16 }} onClick={startNext}><Icon name="play" size={18} fill />{next.kind === 'run' ? 'Voir la séance' : next.style && next.style !== 'renfo' ? 'Lancer la séance guidée' : 'Commencer'}</button>
         </div>
       ) : (
         <div className="card pad row">
@@ -130,7 +132,7 @@ export function HomeScreen() {
             return (
               <div key={i} className={`wd ${date === now ? 'today' : ''}`}>
                 {d}
-                <span className={`b ${done ? 'done' : items.length ? 'plan' : ''}`}>{done ? <Icon name="check" size={14} stroke={2.4} /> : items.length ? <Icon name={items[0].kind === 'run' ? 'run' : 'dumbbell'} size={13} /> : null}</span>
+                <span className={`b ${done ? 'done' : items.length ? 'plan' : ''}`}>{done ? <Icon name="check" size={14} stroke={2.4} /> : items.length ? <Icon name={items[0].kind === 'run' ? 'run' : items[0].style === 'yoga' ? 'lotus' : items[0].style === 'pilates' ? 'shield' : items[0].style === 'mobilite' ? 'mobility' : 'dumbbell'} size={13} /> : null}</span>
               </div>
             );
           })}
@@ -147,19 +149,19 @@ export function HomeScreen() {
       </div>
 
       {/* Anneaux */}
-      <Section title="Cette semaine" action="Statistiques" onAction={() => nav.go('moi', { k: 'stats' })} />
+      <Section title="Cette semaine" action="Modifier les cibles" onAction={() => nav.go('moi', { k: 'goals' })} />
       <div className="card pad">
         <div className="row" style={{ justifyContent: 'space-around' }}>
           <div className="center">
             <Ring value={weekSessions.length / Math.max(1, target)}><span className="num" style={{ fontSize: 22 }}>{weekSessions.length}<span className="unit">/{target}</span></span></Ring>
             <div className="small muted" style={{ marginTop: 6 }}>Séances</div>
           </div>
-          <div className="center">
+          {(activePlan || p.disciplines.includes('course') || weekKm > 0) && <div className="center">
             <Ring value={weekKm / Math.max(1, plannedKm)}><span className="num" style={{ fontSize: 20 }}>{weekKm.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}</span><span className="tiny faint">/{Math.round(plannedKm)} km</span></Ring>
             <div className="small muted" style={{ marginTop: 6 }}>Distance</div>
-          </div>
+          </div>}
           <div className="center">
-            <Ring value={weekTime / Math.max(1, target * p.sessionDuration * 60)}><span className="num" style={{ fontSize: 18 }}>{fmtDuration(weekTime, 'short').replace(' min', '′')}</span></Ring>
+            <Ring value={weekTime / Math.max(1, (wt.minutes ?? target * p.sessionDuration) * 60)}><span className="num" style={{ fontSize: 18 }}>{fmtDuration(weekTime, 'short').replace(' min', '′')}</span></Ring>
             <div className="small muted" style={{ marginTop: 6 }}>Temps</div>
           </div>
         </div>

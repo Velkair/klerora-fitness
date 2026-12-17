@@ -450,7 +450,27 @@ export function createPlan(params: RunPlanParams): RunPlan & { params: RunPlanPa
 }
 
 /* ---------- Adaptation aux performances réelles ---------- */
-export type FullPlan = RunPlan & { params: RunPlanParams; mods: PlanMod[] };
+export type FullPlan = RunPlan & { params: RunPlanParams; mods: PlanMod[]; edits?: Record<string, Partial<PlannedRun>> };
+
+/** Réapplique les modifications faites à la main sur des séances du plan */
+export function applyEdits(weeks: RunWeek[], edits?: Record<string, Partial<PlannedRun>>): RunWeek[] {
+  if (!edits || !Object.keys(edits).length) return weeks;
+  return weeks.map((w) => {
+    const runs = w.runs.map((r) => (edits[r.id] ? { ...r, ...edits[r.id], id: r.id, day: edits[r.id].date ? weekday(edits[r.id].date!) : r.day } : r)).sort((a, b) => a.date.localeCompare(b.date));
+    return { ...w, runs, km: Math.round(runs.reduce((t, r) => t + r.distanceKm, 0) * 10) / 10 };
+  });
+}
+
+/** Change les paramètres d'un plan en cours (temps visé, date, sorties…) en gardant les semaines passées */
+export function replan(plan: FullPlan, patch: Partial<RunPlanParams>, sessions: Session[], now = today()): FullPlan {
+  const params = { ...plan.params, ...patch };
+  const rebuilt = applyEdits(buildWeeks(params, plan.mods), plan.edits);
+  const cur = plan.weeks.findIndex((w) => now >= w.start && now < addDays(w.start, 7));
+  const keep = cur > 0 ? plan.weeks.slice(0, cur) : [];
+  const weeks = [...keep, ...rebuilt.slice(keep.length)];
+  const goalVdot = params.targetSec && isRace(params.goal) ? vdot(RACE_METERS[params.goal], params.targetSec) : plan.goalVdot;
+  return linkSessions({ ...plan, params, weeks, goal: params.goal, name: planName(params.goal, params.targetSec), targetSec: params.targetSec, raceDate: params.raceDate, sessionsPerWeek: params.sessionsPerWeek, goalVdot, adjustments: [...plan.adjustments, { date: now, text: 'Objectifs modifiés : plan recalculé à partir de cette semaine.' }] }, sessions);
+}
 
 /** Associe les sorties réalisées aux séances prévues (même jour, ou ±1 jour pour le même type) */
 export function linkSessions(plan: FullPlan, sessions: Session[]): FullPlan {
@@ -538,7 +558,7 @@ export function adaptPlan(plan: FullPlan, sessions: Session[], now = today()): A
     const mods = [...p.mods, mod];
     // Le volume réduit ne s'applique qu'à une semaine : on remet le facteur à 1 la semaine suivante
     if (volumeFactor !== 1 && nextWeek + 1 < p.weeks.length) mods.push({ fromWeek: nextWeek + 1, vdotDelta: 0, volumeFactor: 1 / volumeFactor, note: '', date: now });
-    const rebuilt = buildWeeks(p.params, mods);
+    const rebuilt = applyEdits(buildWeeks(p.params, mods), p.edits);
     const weeks = rebuilt.map((w, i) => (i <= curWeek ? p.weeks[i] : w));
     p = linkSessions({ ...p, weeks, mods, adjustments: [...p.adjustments, { date: now, text: text.charAt(0).toUpperCase() + text.slice(1) + '.' }] }, sessions);
     messages.push(text);

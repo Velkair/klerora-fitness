@@ -9,7 +9,9 @@ import type { Profile, Session } from '../src/data/types';
 import { RACE_METERS } from '../src/data/types';
 import { fmtDuration, fmtPace, parseDuration, predictTime, riegel, splits, trainingPaces, vdot, speedFromPace, paceFromSpeed } from '../src/engine/pace';
 import { adaptPlan, createPlan, feasibility, linkSessions } from '../src/engine/running';
-import { generateProgram, quickWorkout, suggestNext, epley } from '../src/engine/strength';
+import { generateProgram, generateSoftProgram, dayToRoutine, quickWorkout, suggestNext, epley } from '../src/engine/strength';
+import { replan, applyEdits } from '../src/engine/running';
+import { targetsFor } from '../src/engine/nutrition';
 import { available } from '../src/data/exercises';
 import { allowed, buildDayPlan, dailyTargets, planMacros } from '../src/engine/nutrition';
 import { parseCsv, parseFit, parseGpx, parseTcx, toSessions } from '../src/engine/importers';
@@ -89,7 +91,7 @@ for (const e of EXERCISES) {
   ok(e.execution.length && e.mistakes.length && e.safety.length && e.start && e.description, `Fiche complète ${e.id}`);
 }
 ok(new Set(EXERCISES.map((e) => e.id)).size === EXERCISES.length, 'Identifiants uniques');
-for (const cat of ['pectoraux', 'dos', 'epaules', 'bras', 'abdominaux', 'jambes', 'fessiers', 'cardio', 'mobilite']) ok(EXERCISES.filter((e) => e.category === cat).length >= 3, `Catégorie ${cat}`);
+for (const cat of ['pectoraux', 'dos', 'epaules', 'bras', 'abdominaux', 'jambes', 'fessiers', 'cardio', 'mobilite', 'yoga', 'pilates']) ok(EXERCISES.filter((e) => e.category === cat).length >= 3, `Catégorie ${cat}`);
 for (const r of ROUTINES) for (const s of r.steps) ok(exById(s.exerciseId), `Routine ${r.id} → ${s.exerciseId}`);
 
 /* ---------- Programmes ---------- */
@@ -220,6 +222,41 @@ ok(cs[0].calories === 1050, 'CSV : séparateur de milliers');
   let okAll = true;
   for (let w = -10; w < 10; w++) for (const it of weekSchedule(addDays(mondayOf(today()), w * 7), prof, undefined, prog, [])) if (!it.day?.name) okAll = false;
   ok(okAll, 'Agenda : semaines passées et futures');
+}
+
+/* ---------- Yoga, Pilates, objectifs modifiables ---------- */
+for (const styles of [['yoga'], ['pilates'], ['mobilite'], ['yoga', 'pilates']] as ('yoga' | 'pilates' | 'mobilite')[][])
+  for (const d of [15, 30, 45, 60] as const) for (const lvl of ['debutant', 'intermediaire', 'avance'] as const) {
+    const sp = generateSoftProgram(styles, d, lvl, 3);
+    ok(sp.days.length === 3 && sp.days.every((x) => x.items.length >= 4), `Programme ${styles.join('+')} ${d} min ${lvl}`);
+    for (const day of sp.days) {
+      const r = dayToRoutine(sp, day);
+      const total = r.steps.reduce((t, x) => t + x.sec, 0) + r.steps.length * 8;
+      ok(Math.abs(total - d * 60) / (d * 60) < 0.2, `Durée remplie ${styles.join('+')} ${d} min ${lvl} : ${Math.round(total / 60)} min`);
+      ok(r.steps.every((x) => exById(x.exerciseId) && (lvl === 'avance' || exById(x.exerciseId)!.level !== 'avance')), 'Niveau des postures respecté');
+    }
+    if (styles.length === 2) ok(sp.days[0].style === 'yoga' && sp.days[1].style === 'pilates', 'Alternance yoga / Pilates');
+  }
+ok(quickWorkout('yoga', 30, { level: 'debutant', equipment: ['aucun'], location: 'domicile', goals: ['bien_etre'] }).style === 'yoga', 'Séance express yoga');
+ok(answer('fais-moi une séance de pilates de 15 minutes', { profile: prof, sessions: [] }).actions?.[0].kind === 'saveWorkout', 'Coach : Pilates');
+ok(parseCsv(`"Type d'activité","Date","Titre","Distance","Calories","Durée"\n"Yoga","2026-12-14 07:30:00","Yoga","0,00","120","00:45:00"\n"Pilates","2026-12-15 07:30:00","Pilates","0,00","150","00:50:00"`).map((x) => x.type).join() === 'yoga,pilates', 'Import CSV yoga / Pilates');
+{
+  const start = addDays(mondayOf(today()), -14);
+  const pl = createPlan({ goal: 'semi', targetSec: 6600, startDate: start, sessionsPerWeek: 4, currentKm: 25, currentVdot: 40, level: 'intermediaire', days: [1, 3, 5, 6] });
+  const r2 = replan(pl, { targetSec: 6300, sessionsPerWeek: 5 }, []);
+  ok(JSON.stringify(r2.weeks.slice(0, 2)) === JSON.stringify(pl.weeks.slice(0, 2)) && JSON.stringify(r2.weeks[2]) !== JSON.stringify(pl.weeks[2]), 'Modification d’objectif : semaines passées conservées');
+  ok(r2.targetSec === 6300 && r2.weeks[3].runs.length === 5 && r2.name.includes('1:45:00'), 'Modification d’objectif : plan recalculé');
+  const rid = pl.weeks[3].runs[0].id;
+  const ed = applyEdits(pl.weeks, { [rid]: { distanceKm: 12, title: 'Ma séance', date: addDays(pl.weeks[3].start, 2) } });
+  const er = ed[3].runs.find((x) => x.id === rid)!;
+  ok(er.distanceKm === 12 && er.title === 'Ma séance' && er.day === 2, 'Séance du plan modifiée à la main');
+  const r3 = replan({ ...pl, edits: { [rid]: { distanceKm: 12 } } }, { sessionsPerWeek: 4 }, []);
+  ok(r3.weeks[3].runs.find((x) => x.id === rid)?.distanceKm === 12, 'Modification conservée après recalcul');
+}
+{
+  const tm = targetsFor(prof, { nutritionMode: 'manuel', manualTargets: { kcal: 2200, protein: 150, carbs: 250, fat: 70, addTraining: true } }, 400);
+  ok(tm.kcal === 2600 && tm.protein === 150 && tm.carbs === 350 && tm.fat === 70, 'Nutrition : chiffres personnalisés + dépense des séances');
+  ok(targetsFor(prof, { nutritionMode: 'auto', manualTargets: { kcal: 1, protein: 1, carbs: 1, fat: 1, addTraining: false } }, 0).kcal === dailyTargets(prof, 0).kcal, 'Nutrition : mode automatique');
 }
 console.log(`${n - fails}/${n} vérifications réussies`);
 if (fails) process.exit(1);

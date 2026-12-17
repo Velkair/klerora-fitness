@@ -1,20 +1,20 @@
 // Module course à pied : plan, séances, préparation semi, calculateur d'allure, saisie et import
 import { useMemo, useState } from 'react';
 import { useStore } from '../../data/store';
-import type { Phase, RaceDistance, RunGoal, RunType, Session, SessionType } from '../../data/types';
+import type { Phase, PlannedRun, RaceDistance, RunGoal, RunType, Session, SessionType } from '../../data/types';
 import { RACE_LABEL, RACE_METERS, RUN_TYPE_LABEL, SESSION_TYPE_LABEL } from '../../data/types';
 import { currentVdot } from '../../engine/coach';
 import { DAYS, addDays, fmtDate, mondayOf, relDay, today, uid } from '../../engine/dates';
 import { buildIcs, downloadIcs } from '../../engine/ics';
 import { importFile, toSessions, type ImportedActivity } from '../../engine/importers';
 import { distanceFromPace, fmtDuration, fmtKm, fmtPace, paceFromSpeed, predictTime, riegel, speedFromPace, splits, timeFromPace, trainingPaces, vdot } from '../../engine/pace';
-import { createPlan, feasibility, isRace, planName, realisticGain, type FullPlan } from '../../engine/running';
+import { applyEdits, buildWeeks, createPlan, feasibility, isRace, linkSessions, planName, realisticGain, type FullPlan } from '../../engine/running';
 import { weekSchedule } from '../../engine/schedule';
 import { Icon } from '../Icon';
 import { useNav } from '../nav';
 import { FEELINGS } from './Workout';
 import { SessionIcon } from './Home';
-import { Bars, DurationInput, Empty, Header, Progress, Section, Seg, Stepper, Toggle } from '../ui';
+import { Bars, DurationInput, Empty, Header, Progress, Section, Seg, Sheet, Stepper, Toggle } from '../ui';
 
 const PHASE_LABEL: Record<Phase, string> = { base: 'Base', developpement: 'Développement', specifique: 'Spécifique', allegement: 'Allègement', affutage: 'Affûtage', course: 'Semaine de course' };
 const PHASE_TAG: Record<Phase, string> = { base: '', developpement: 'gold', specifique: 'gold', allegement: 'ok', affutage: 'ok', course: 'warn' };
@@ -231,9 +231,11 @@ export function RunWeekView({ index }: { index: number }) {
 export function RunSessionView({ runId }: { runId: string }) {
   const { activePlan: plan, upsert, sessions } = useStore();
   const nav = useNav();
+  const [editing, setEditing] = useState(false);
   const run = plan?.weeks.flatMap((w) => w.runs).find((r) => r.id === runId);
   if (!plan || !run) return <div className="screen sub"><Header onBack={nav.back} /><Empty icon="run" title="Séance introuvable" /></div>;
   const done = run.doneSessionId ? sessions.find((s) => s.id === run.doneSessionId) : undefined;
+  const edited = !!plan.edits?.[run.id];
   const setSkipped = (v: boolean) => upsert('plans', { ...plan, weeks: plan.weeks.map((w) => ({ ...w, runs: w.runs.map((r) => (r.id === runId ? { ...r, skipped: v } : r)) })) });
   const block = (icon: string, title: string, text: string) => (
     <div className="row top-align" style={{ padding: '12px 0', borderTop: '1px solid var(--hair)' }}>
@@ -243,7 +245,7 @@ export function RunSessionView({ runId }: { runId: string }) {
   );
   return (
     <div className="screen sub">
-      <Header onBack={nav.back} eyebrow={`${RUN_TYPE_LABEL[run.type]} · ${relDay(run.date)}`} title={run.title} />
+      <Header onBack={nav.back} eyebrow={`${RUN_TYPE_LABEL[run.type]} · ${relDay(run.date)}${edited ? ' · modifiée' : ''}`} title={run.title} right={<button className="icon-btn" onClick={() => setEditing(true)} aria-label="Modifier la séance"><Icon name="edit" size={17} /></button>} />
       <div className="grid3">
         <div className="card kpi center"><div className="num">{run.distanceKm.toLocaleString('fr-FR')}</div><div className="tiny muted">km</div></div>
         <div className="card kpi center"><div className="num">≈ {run.durationMin}</div><div className="tiny muted">minutes</div></div>
@@ -277,7 +279,53 @@ export function RunSessionView({ runId }: { runId: string }) {
           {run.skipped && <p className="small muted center">Pas de souci : le plan tient compte des séances manquées et allège la semaine suivante si besoin.</p>}
         </div>
       )}
+      {editing && <EditRunSheet plan={plan} run={run} onClose={() => setEditing(false)} />}
     </div>
+  );
+}
+
+/** Modifier une séance du plan (date, distance, allure, contenu) — conservé lors des ajustements automatiques */
+function EditRunSheet({ plan, run, onClose }: { plan: FullPlan; run: PlannedRun; onClose: () => void }) {
+  const { upsert, sessions, toast } = useStore();
+  const [v, setV] = useState({ ...run });
+  const set = (patch: Partial<PlannedRun>) => setV((x) => ({ ...x, ...patch }));
+  const week = plan.weeks.find((w) => w.runs.some((r) => r.id === run.id))!;
+  const save = async (reset = false) => {
+    const edits = { ...(plan.edits ?? {}) };
+    if (reset) delete edits[run.id];
+    else edits[run.id] = { date: v.date, title: v.title, type: v.type, distanceKm: v.distanceKm, durationMin: v.durationMin, pace: v.pace, warmup: v.warmup, main: v.main, recovery: v.recovery, cooldown: v.cooldown };
+    let weeks = applyEdits(plan.weeks, edits);
+    if (reset) {
+      // on ne régénère que la semaine de cette séance
+      const rebuilt = applyEdits(buildWeeks(plan.params, plan.mods), edits);
+      weeks = plan.weeks.map((w, i) => (w.runs.some((r) => r.id === run.id) && rebuilt[i] ? rebuilt[i] : w));
+    }
+    await upsert('plans', linkSessions({ ...plan, edits, weeks }, sessions));
+    toast(reset ? 'Séance d’origine rétablie' : 'Séance modifiée');
+    onClose();
+  };
+  return (
+    <Sheet open onClose={onClose} title="Modifier la séance">
+      <div className="field"><label>Titre</label><input className="input" value={v.title} onChange={(e) => set({ title: e.target.value })} /></div>
+      <div className="grid2">
+        <div className="field"><label>Date</label><input className="input" type="date" min={week.start} max={addDays(week.start, 6)} value={v.date} onChange={(e) => e.target.value && set({ date: e.target.value })} /></div>
+        <div className="field"><label>Type</label><select className="input" value={v.type} onChange={(e) => set({ type: e.target.value as RunType })}>{(Object.keys(RUN_TYPE_LABEL) as RunType[]).map((t) => <option key={t} value={t}>{RUN_TYPE_LABEL[t]}</option>)}</select></div>
+      </div>
+      <div className="grid2">
+        <div className="field"><label>Distance (km)</label><input className="input num" inputMode="decimal" value={String(v.distanceKm).replace('.', ',')} onChange={(e) => { const d = parseFloat(e.target.value.replace(',', '.')); if (!isNaN(d)) set({ distanceKm: d, durationMin: Math.round((d * (v.pace.min + v.pace.max)) / 2 / 60) }); }} /></div>
+        <div className="field"><label>Durée (min)</label><input className="input num" inputMode="numeric" value={v.durationMin} onChange={(e) => set({ durationMin: +e.target.value || 0 })} /></div>
+      </div>
+      <div className="grid2">
+        <div className="field"><label>Allure rapide</label><DurationInput value={v.pace.min} onChange={(x) => x && set({ pace: { ...v.pace, min: x } })} /></div>
+        <div className="field"><label>Allure lente</label><DurationInput value={v.pace.max} onChange={(x) => x && set({ pace: { ...v.pace, max: x } })} /></div>
+      </div>
+      <div className="field"><label>Échauffement</label><textarea className="input" value={v.warmup} onChange={(e) => set({ warmup: e.target.value })} /></div>
+      <div className="field"><label>Corps de séance</label><textarea className="input" value={v.main} onChange={(e) => set({ main: e.target.value })} /></div>
+      <div className="field"><label>Récupération</label><input className="input" value={v.recovery} onChange={(e) => set({ recovery: e.target.value })} /></div>
+      <div className="field"><label>Retour au calme</label><input className="input" value={v.cooldown} onChange={(e) => set({ cooldown: e.target.value })} /></div>
+      <button className="btn block" onClick={() => save()}>Enregistrer</button>
+      {plan.edits?.[run.id] && <button className="btn block ghost" style={{ marginTop: 10 }} onClick={() => save(true)}>Revenir à la séance d’origine</button>}
+    </Sheet>
   );
 }
 
@@ -487,8 +535,8 @@ export function LogRun({ planRunId, sessionId }: { planRunId?: string; sessionId
   };
   return (
     <div className="screen sub">
-      <Header onBack={nav.back} eyebrow={planned ? planned.title : 'Saisie manuelle'} title={existing ? 'Modifier la séance' : 'Enregistrer une sortie'} />
-      <div className="chips" style={{ marginBottom: 14 }}>{(['course', 'marche', 'velo', 'natation', 'autre'] as SessionType[]).map((t) => <button key={t} className={`chip ${type === t ? 'on' : ''}`} onClick={() => setType(t)}>{SESSION_TYPE_LABEL[t]}</button>)}</div>
+      <Header onBack={nav.back} eyebrow={planned ? planned.title : 'Saisie manuelle'} title={existing ? 'Modifier la séance' : 'Enregistrer une activité'} />
+      <div className="chips" style={{ marginBottom: 14 }}>{(['course', 'marche', 'velo', 'natation', 'yoga', 'pilates', 'mobilite', 'muscu', 'autre'] as SessionType[]).map((t) => <button key={t} className={`chip ${type === t ? 'on' : ''}`} onClick={() => setType(t)}>{SESSION_TYPE_LABEL[t]}</button>)}</div>
       <div className="field"><label>Date et heure</label><input className="input" type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} /></div>
       <div className="grid2">
         <div className="field"><label>Distance (km)</label><input className="input num" inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} placeholder="10,0" /></div>

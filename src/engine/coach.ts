@@ -46,6 +46,8 @@ function parseRaceGoal(q: string): { distance: RaceDistance; sec?: number } | nu
 }
 
 function focusOf(q: string): Parameters<typeof quickWorkout>[0] | null {
+  if (/yoga/.test(q)) return 'yoga';
+  if (/pilates/.test(q)) return 'pilates';
   if (/jambe|cuisse|quadri|squat/.test(q)) return 'jambes';
   if (/fessier|fesse|glute/.test(q)) return 'fessiers';
   if (/pec|poitrine|torse/.test(q)) return 'pectoraux';
@@ -185,7 +187,13 @@ export function answer(input: string, ctx: CoachContext): CoachReply {
 
   // 5) Séance de renfo ciblée
   const focus = focusOf(q);
-  if (focus && /seance|entrainement|workout|fais moi|propose|circuit|programme|routine/.test(q)) {
+  if (focus && (/seance|entrainement|workout|fais moi|propose|circuit|programme|routine/.test(q) || focus === 'yoga' || focus === 'pilates')) {
+    if (focus === 'yoga' || focus === 'pilates') {
+      const d = durationOf(q);
+      const prog = quickWorkout(focus, d, p);
+      const lines = prog.days[0].items.map((it) => `• ${exById(it.exerciseId)?.name} — ${it.reps}${it.note ? ' (' + it.note.toLowerCase() + ')' : ''}`);
+      return { text: `Séance de ${focus === 'yoga' ? 'yoga' : 'Pilates'} de ${d} minutes, guidée et chronométrée :\n\n${lines.join('\n')}`, actions: [{ kind: 'saveWorkout', label: 'Lancer la séance guidée', program: prog }] };
+    }
     if (focus === 'mobilite') {
       return { text: 'Voici des routines de mobilité guidées et chronométrées :', actions: [{ kind: 'open', label: 'Mobilité des hanches', target: 'routine:mobilite_hanches' }, { kind: 'open', label: 'Mobilité du dos', target: 'routine:mobilite_dos' }, { kind: 'open', label: 'Étirements complets', target: 'routine:etirements' }] };
     }

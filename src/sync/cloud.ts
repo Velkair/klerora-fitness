@@ -224,8 +224,10 @@ export async function pushWorkoutsToRepas(days: { date: string; type: string; mi
   if (!rp || !state.meta.pushWorkouts || !navigator.onLine) return;
   const now = Date.now();
   const iso = new Date().toISOString();
-  const ids = new Set(days.map((d) => `fit-${d.date}`));
-  const items = days.map((d) => ({ kind: 'workouts', id: `fit-${d.date}`, data: { id: `fit-${d.date}`, ...d, updatedAt: now }, deleted: false, updated_at: iso }));
+  const who = (state.meta.space?.code ?? 'local').slice(-6).toLowerCase();
+  const key = (d: string) => `fit-${who}-${d}`;
+  const ids = new Set(days.map((d) => key(d.date)));
+  const items = days.map((d) => ({ kind: 'workouts', id: key(d.date), data: { id: key(d.date), ...d, updatedAt: now }, deleted: false, updated_at: iso }));
   for (const old of state.meta.pushedWorkouts) if (!ids.has(old)) items.push({ kind: 'workouts', id: old, data: null as never, deleted: true, updated_at: iso });
   const sig = JSON.stringify(days);
   if (sig === localStorage.getItem('kf-pushed-sig')) return;

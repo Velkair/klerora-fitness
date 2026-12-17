@@ -6,23 +6,23 @@ import { ACTIVITY_LABEL, DIET_LABEL, DISCIPLINE_LABEL, EQUIPMENT_LABEL, GOAL_LAB
 import { DAYS_S, addDays, today } from '../../engine/dates';
 import { fmtDuration, fmtPace, vdot } from '../../engine/pace';
 import { createPlan, defaultVdot } from '../../engine/running';
-import { generateProgram } from '../../engine/strength';
+import { generateProgram, generateSoftProgram } from '../../engine/strength';
 import { Icon } from '../Icon';
 import { Choice, DurationInput, Stepper } from '../ui';
 
-const GOAL_ICON: Record<Goal, string> = { forme: 'heart', perte_poids: 'flame', prise_muscle: 'dumbbell', endurance: 'route', vitesse: 'bolt', force: 'crown', mobilite: 'mobility', competition: 'trophy' };
+const GOAL_ICON: Record<Goal, string> = { forme: 'heart', perte_poids: 'flame', prise_muscle: 'dumbbell', endurance: 'route', vitesse: 'bolt', force: 'crown', mobilite: 'mobility', competition: 'trophy', bien_etre: 'leaf' };
 
 export function Onboarding() {
   const { saveProfile, setSettings, upsert, settings } = useStore();
   const [step, setStep] = useState(0);
   const [p, setP] = useState<Profile>({
     name: '', sex: 'h', age: 30, ageSetOn: today(), heightCm: 178, weightKg: 75, level: 'intermediaire',
-    goals: ['competition', 'endurance'], disciplines: ['course', 'renforcement', 'mobilite'], sessionsPerWeek: 4, trainingDays: [1, 3, 5, 6],
-    sessionDuration: 45, location: 'domicile', equipment: ['aucun', 'tapis'], constraints: '', activity: 'actif', diet: 'omnivore',
-    excludedFoods: [], mealsPerDay: 4, runKmPerWeek: 25, runSessionsPerWeek: 4,
-    referenceRace: { distance: 'semi', timeSec: 6623 }, createdAt: new Date().toISOString(),
+    goals: [], disciplines: [], sessionsPerWeek: 3, trainingDays: [0, 2, 4],
+    sessionDuration: 30, location: 'domicile', equipment: ['aucun', 'tapis'], constraints: '', activity: 'leger', diet: 'omnivore',
+    excludedFoods: [], mealsPerDay: 4, runKmPerWeek: 15, runSessionsPerWeek: 3,
+    referenceRace: undefined, createdAt: new Date().toISOString(),
   });
-  const [race, setRace] = useState<{ on: boolean; distance: RaceDistance; target: number | null; date: string }>({ on: true, distance: 'semi', target: 6299, date: '' });
+  const [race, setRace] = useState<{ on: boolean; distance: RaceDistance; target: number | null; date: string }>({ on: false, distance: '10k', target: null, date: '' });
   const [excluded, setExcluded] = useState('');
   const set = (patch: Partial<Profile>) => setP((x) => ({ ...x, ...patch }));
   const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -34,7 +34,11 @@ export function Onboarding() {
     // Programme de renforcement adapté
     const mainStrengthGoal: Goal = profile.goals.find((g) => g !== 'competition' && g !== 'endurance' && g !== 'vitesse') ?? profile.goals[0] ?? 'forme';
     const strengthDays = profile.disciplines.includes('course') ? Math.max(2, Math.min(3, profile.sessionsPerWeek - profile.runSessionsPerWeek + 1)) : profile.sessionsPerWeek;
-    const prog = generateProgram({ goal: profile.disciplines.includes('course') && (profile.goals[0] === 'competition' || profile.goals[0] === 'endurance') ? 'competition' : mainStrengthGoal, level: profile.level, duration: profile.sessionDuration, location: profile.location, equipment: profile.equipment, frequency: Math.max(1, strengthDays) });
+    const softStyles = (['yoga', 'pilates'] as const).filter((d) => profile.disciplines.includes(d));
+    const wantsSoft = softStyles.length > 0 && (profile.goals[0] === 'bien_etre' || profile.goals[0] === 'mobilite' || !profile.disciplines.some((d) => d === 'renforcement' || d === 'musculation' || d === 'ppg'));
+    const prog = wantsSoft
+      ? generateSoftProgram([...softStyles], profile.sessionDuration, profile.level, profile.disciplines.includes('course') ? Math.max(1, profile.sessionsPerWeek - profile.runSessionsPerWeek) : profile.sessionsPerWeek, profile.goals[0] === 'mobilite' ? 'mobilite' : 'bien_etre')
+      : generateProgram({ goal: profile.disciplines.includes('course') && (profile.goals[0] === 'competition' || profile.goals[0] === 'endurance') ? 'competition' : mainStrengthGoal, level: profile.level, duration: profile.sessionDuration, location: profile.location, equipment: profile.equipment, frequency: Math.max(1, strengthDays) });
     await upsert('programs', prog);
     // Plan running
     if (profile.disciplines.includes('course') && race.on) {

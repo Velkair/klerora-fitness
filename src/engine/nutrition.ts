@@ -1,6 +1,6 @@
 // Besoins nutritionnels et plan de repas adapté à l'objectif et à l'entraînement du jour.
 // Repères indicatifs (Mifflin-St Jeor), jamais présentés comme un avis médical.
-import type { DayPlan, Goal, Macros, MealType, PlannedMeal, Profile, Recipe, Session } from '../data/types';
+import type { DayPlan, Goal, Macros, MealType, PlannedMeal, Profile, Recipe, Session, Settings } from '../data/types';
 import { ingredientTags } from '../data/recipes';
 
 export const ACTIVITY_FACTOR = { sedentaire: 1.2, leger: 1.35, actif: 1.5, tres_actif: 1.7 } as const;
@@ -22,7 +22,7 @@ export interface Targets extends Macros {
 /** Dépense estimée d'une séance (course : ≈ 1 kcal/kg/km ; autre : MET) */
 export function sessionKcal(type: string, kg: number, durationMin: number, distanceKm?: number): number {
   if ((type === 'course' || type === 'marche') && distanceKm) return Math.round(kg * distanceKm * (type === 'course' ? 1.0 : 0.6));
-  const met = type === 'muscu' ? 5 : type === 'mobilite' ? 2.5 : type === 'velo' ? 7 : type === 'natation' ? 7 : 5;
+  const met = type === 'muscu' ? 5 : type === 'mobilite' ? 2.5 : type === 'yoga' ? 3 : type === 'pilates' ? 3.5 : type === 'velo' ? 7 : type === 'natation' ? 7 : 5;
   return Math.round(met * kg * (durationMin / 60));
 }
 
@@ -156,3 +156,12 @@ export function trainingOfDay(date: string, sessions: Session[], planned: { type
 
 /** Indice de masse corporelle (repère, sans interprétation médicale) */
 export const bmi = (kg: number, cm: number) => kg / (cm / 100) ** 2;
+
+/** Cibles du jour : calcul automatique, ou valeurs saisies à la main dans « Mes objectifs » */
+export function targetsFor(p: Profile, settings: Pick<Settings, 'nutritionMode' | 'manualTargets'>, exerciseKcal: number): Targets {
+  const auto = dailyTargets(p, exerciseKcal);
+  if (settings.nutritionMode !== 'manuel') return auto;
+  const m = settings.manualTargets;
+  const extra = m.addTraining ? exerciseKcal : 0;
+  return { ...auto, kcal: Math.round(m.kcal + extra), protein: m.protein, carbs: Math.round(m.carbs + extra / 4), fat: m.fat, adjustment: Math.round(m.kcal + extra - auto.maintenance), note: `Objectifs personnalisés${m.addTraining ? ', dépense des séances ajoutée automatiquement' : ''}.` };
+}

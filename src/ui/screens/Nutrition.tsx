@@ -4,7 +4,7 @@ import { useStore } from '../../data/store';
 import type { DayPlan, FoodLogEntry, Macros, MealType, PlannedMeal, Recipe } from '../../data/types';
 import { GOAL_LABEL, MEAL_LABEL } from '../../data/types';
 import { addDays, fmtDate, mondayOf, relDay, today, uid, DAYS_S, weekday } from '../../engine/dates';
-import { allowed, bmi, buildDayPlan, dailyTargets, planMacros, scale, slotsFor, sumMacros, trainingOfDay } from '../../engine/nutrition';
+import { allowed, bmi, buildDayPlan, targetsFor, planMacros, scale, slotsFor, sumMacros, trainingOfDay } from '../../engine/nutrition';
 import { weekSchedule } from '../../engine/schedule';
 import { Icon } from '../Icon';
 import { useNav } from '../nav';
@@ -30,8 +30,8 @@ export function NutritionScreen() {
   const [swap, setSwap] = useState<number | null>(null);
 
   const planned = weekSchedule(mondayOf(date), p, activePlan, activeProgram, sessions).filter((w) => w.date === date && !w.doneSessionId);
-  const tr = trainingOfDay(date, sessions, planned.map((w) => ({ type: w.kind === 'run' ? 'course' : 'muscu', durationMin: w.durationMin, distanceKm: w.distanceKm })), p.weightKg);
-  const targets = dailyTargets(p, tr.kcal);
+  const tr = trainingOfDay(date, sessions, planned.map((w) => ({ type: w.kind === 'run' ? 'course' : w.style && w.style !== 'renfo' ? w.style : 'muscu', durationMin: w.durationMin, distanceKm: w.distanceKm })), p.weightKg);
+  const targets = targetsFor(p, st.settings, tr.kcal);
   const saved = dayplans.find((d) => d.date === date);
   // Déjeuner et dîner planifiés dans Klerora - Repas : repris en priorité, portion adaptée à l'objectif
   const repasLocked: PlannedMeal[] = useMemo(() => {
@@ -90,6 +90,7 @@ export function NutritionScreen() {
           </div>
         </div>
         <p className="tiny" style={{ color: '#a59e91', marginTop: 12, marginBottom: 0 }}>{targets.note}</p>
+        <button className="btn sm" style={{ marginTop: 12 }} onClick={() => nav.go('moi', { k: 'goals' })}><Icon name="edit" size={15} />Modifier mes chiffres</button>
       </div>
 
       <div className="card pad stack" style={{ marginTop: 12 }}>

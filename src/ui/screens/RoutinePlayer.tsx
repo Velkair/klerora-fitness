@@ -1,15 +1,15 @@
 // Lecteur de routine chronométrée (échauffement, mobilité, étirements, récupération)
 import { useEffect, useRef, useState } from 'react';
 import { exById } from '../../data/exercises';
-import { routineById, routineDuration } from '../../data/routines';
+import { routineById, routineDuration, sessionTypeOfRoutine, type Routine } from '../../data/routines';
 import { useStore } from '../../data/store';
 import { uid } from '../../engine/dates';
 import { Icon } from '../Icon';
 import { useNav } from '../nav';
 import { Figure, Ring, beep } from '../ui';
 
-export function RoutinePlayer({ id }: { id: string }) {
-  const r = routineById(id)!;
+export function RoutinePlayer({ id, routine }: { id?: string; routine?: Routine }) {
+  const r = routine ?? routineById(id!)!;
   const { settings, upsert, toast } = useStore();
   const nav = useNav();
   const [i, setI] = useState(0);
@@ -44,7 +44,8 @@ export function RoutinePlayer({ id }: { id: string }) {
   const finish = async (complete: boolean) => {
     const total = routineDuration(r);
     if (elapsed >= total * 0.6 || complete) {
-      await upsert('sessions', { id: uid(), date: started.current ?? new Date().toISOString(), type: 'mobilite', title: r.name, durationSec: Math.max(elapsed, 60), source: 'app', feeling: 4, rpe: 2, updatedAt: new Date().toISOString() });
+      const [, programId, programDayId] = r.id.startsWith('prog:') ? r.id.split(':') : [];
+      await upsert('sessions', { id: uid(), date: started.current ?? new Date().toISOString(), type: sessionTypeOfRoutine(r), title: r.name, durationSec: Math.max(elapsed, 60), source: 'app', feeling: 4, rpe: r.kind === 'pilates' ? 4 : r.kind === 'yoga' ? 3 : 2, programId, programDayId, updatedAt: new Date().toISOString() });
       toast('Routine terminée et enregistrée');
     }
     nav.close();

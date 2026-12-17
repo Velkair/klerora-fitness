@@ -21,6 +21,7 @@ export function MeScreen() {
   const p = profile!;
   const total = periodTotals(sessions, '2000-01-01', '2100-01-01');
   const menu: [string, string, string, () => void][] = [
+    ['target', 'Mes objectifs', 'Chrono, cibles, calories, poids', () => nav.push({ k: 'goals' })],
     ['chart', 'Statistiques', 'Graphiques et comparaisons', () => nav.push({ k: 'stats' })],
     ['history', 'Historique', 'Calendrier et séances', () => nav.push({ k: 'history' })],
     ['trophy', 'Records personnels', 'Course et musculation', () => nav.push({ k: 'records' })],

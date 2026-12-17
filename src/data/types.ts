@@ -11,8 +11,9 @@ export type Goal =
   | 'vitesse'
   | 'force'
   | 'mobilite'
-  | 'competition';
-export type Discipline = 'course' | 'renforcement' | 'musculation' | 'endurance' | 'mobilite' | 'etirements' | 'ppg';
+  | 'competition'
+  | 'bien_etre';
+export type Discipline = 'course' | 'renforcement' | 'musculation' | 'endurance' | 'mobilite' | 'etirements' | 'ppg' | 'yoga' | 'pilates' | 'velo' | 'natation' | 'marche';
 export type Location = 'domicile' | 'salle' | 'exterieur';
 export type Equipment =
   | 'aucun'
@@ -87,7 +88,7 @@ export type Muscle =
   | 'chevilles'
   | 'colonne';
 
-export type ExerciseCategory = 'pectoraux' | 'dos' | 'epaules' | 'bras' | 'abdominaux' | 'jambes' | 'fessiers' | 'cardio' | 'mobilite';
+export type ExerciseCategory = 'pectoraux' | 'dos' | 'epaules' | 'bras' | 'abdominaux' | 'jambes' | 'fessiers' | 'cardio' | 'mobilite' | 'yoga' | 'pilates';
 
 export interface Exercise {
   id: string;
@@ -122,14 +123,17 @@ export interface ProgramItem {
 export interface ProgramDay {
   id: string;
   name: string;
+  style?: ProgramStyle;
   focus: string;
   warmupRoutineId?: string;
   cooldownRoutineId?: string;
   items: ProgramItem[];
 }
+export type ProgramStyle = 'renfo' | 'yoga' | 'pilates' | 'mobilite';
 export interface Program {
   id: string;
   name: string;
+  style?: ProgramStyle; // yoga, pilates et mobilité se jouent en séance guidée chronométrée
   goal: Goal;
   level: Level;
   durationMin: Duration;
@@ -156,7 +160,7 @@ export interface LoggedExercise {
   exerciseId: string;
   sets: LoggedSet[];
 }
-export type SessionType = 'muscu' | 'course' | 'mobilite' | 'velo' | 'marche' | 'natation' | 'autre';
+export type SessionType = 'muscu' | 'course' | 'mobilite' | 'yoga' | 'pilates' | 'velo' | 'marche' | 'natation' | 'autre';
 export interface Lap {
   distanceM: number;
   durationSec: number;
@@ -322,6 +326,9 @@ export interface Settings {
   onboarded: boolean;
   favorites: string[];
   workoutTime: string; // heure habituelle d'entraînement (rappels Calendrier)
+  nutritionMode: 'auto' | 'manuel';
+  manualTargets: { kcal: number; protein: number; carbs: number; fat: number; addTraining: boolean };
+  weeklyTargets: { sessions?: number; km?: number; minutes?: number };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -336,6 +343,9 @@ export const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
   favorites: [],
   workoutTime: '18:30',
+  nutritionMode: 'auto',
+  manualTargets: { kcal: 2400, protein: 140, carbs: 280, fat: 75, addTraining: true },
+  weeklyTargets: {},
 };
 
 export const GOAL_LABEL: Record<Goal, string> = {
@@ -347,6 +357,7 @@ export const GOAL_LABEL: Record<Goal, string> = {
   force: 'Développement de la force',
   mobilite: 'Mobilité',
   competition: "Préparation d'une compétition",
+  bien_etre: 'Bien-être, souplesse et détente',
 };
 export const GOAL_SHORT: Record<Goal, string> = {
   forme: 'Forme',
@@ -357,6 +368,7 @@ export const GOAL_SHORT: Record<Goal, string> = {
   force: 'Force',
   mobilite: 'Mobilité',
   competition: 'Compétition',
+  bien_etre: 'Bien-être',
 };
 export const LEVEL_LABEL: Record<Level, string> = { debutant: 'Débutant', intermediaire: 'Intermédiaire', avance: 'Avancé' };
 export const LOCATION_LABEL: Record<Location, string> = { domicile: 'Domicile', salle: 'Salle de sport', exterieur: 'Extérieur' };
@@ -368,6 +380,11 @@ export const DISCIPLINE_LABEL: Record<Discipline, string> = {
   mobilite: 'Mobilité',
   etirements: 'Étirements',
   ppg: 'Préparation physique générale',
+  yoga: 'Yoga',
+  pilates: 'Pilates',
+  velo: 'Vélo',
+  natation: 'Natation',
+  marche: 'Marche / randonnée',
 };
 export const EQUIPMENT_LABEL: Record<Equipment, string> = {
   aucun: 'Sans matériel',
@@ -414,6 +431,8 @@ export const SESSION_TYPE_LABEL: Record<SessionType, string> = {
   muscu: 'Renforcement',
   course: 'Course',
   mobilite: 'Mobilité',
+  yoga: 'Yoga',
+  pilates: 'Pilates',
   velo: 'Vélo',
   marche: 'Marche',
   natation: 'Natation',

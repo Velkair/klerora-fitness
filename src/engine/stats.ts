@@ -8,7 +8,7 @@ export interface WeekAgg { week: string; sessions: number; durationSec: number; 
 
 /** Charge d'une séance : durée (min) × effort perçu (méthode Foster) ; effort estimé si non renseigné */
 export function sessionLoad(s: Session): number {
-  const rpe = s.rpe ?? (s.runType === 'fractionne_court' || s.runType === 'fractionne_long' || s.runType === 'seuil' || s.runType === 'course' ? 7 : s.type === 'mobilite' ? 2 : s.type === 'muscu' ? 6 : 4);
+  const rpe = s.rpe ?? (s.runType === 'fractionne_court' || s.runType === 'fractionne_long' || s.runType === 'seuil' || s.runType === 'course' ? 7 : s.type === 'mobilite' ? 2 : s.type === 'yoga' ? 3 : s.type === 'pilates' ? 4 : s.type === 'muscu' ? 6 : 4);
   return Math.round((s.durationSec / 60) * rpe);
 }
 export function volumeKg(s: Session): number {

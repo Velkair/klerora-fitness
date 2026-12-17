@@ -3,14 +3,22 @@ import { useMemo, useState } from 'react';
 import { CATEGORY_LABEL, EXERCISES, MUSCLE_LABEL, available, exById } from '../../data/exercises';
 import { ROUTINES, ROUTINE_KIND_LABEL, routineById, routineDuration } from '../../data/routines';
 import { useStore } from '../../data/store';
-import type { Duration, Equipment, ExerciseCategory, Goal, Level, Location, Program } from '../../data/types';
+import type { Duration, Equipment, ExerciseCategory, Goal, Level, Location, Program, ProgramItem } from '../../data/types';
 import { EQUIPMENT_LABEL, GOAL_LABEL, GOAL_SHORT, LEVEL_LABEL, LOCATION_LABEL } from '../../data/types';
 import { fmtDate } from '../../engine/dates';
 import { fmtDuration } from '../../engine/pace';
-import { epley, generateProgram, quickWorkout, suggestNext } from '../../engine/strength';
+import { epley, generateProgram, generateSoftProgram, quickWorkout, suggestNext } from '../../engine/strength';
 import { Icon } from '../Icon';
-import { useNav } from '../nav';
-import { Empty, Figure, Header, Line, Section, Seg, Stepper, Thumb } from '../ui';
+import { startDay, useNav } from '../nav';
+import { Empty, Figure, Header, Line, Section, Seg, Sheet, Stepper, Thumb } from '../ui';
+
+/** « 120 s » → « 2 min », « 90 s » → « 1 min 30 » */
+export function prettySec(reps: string) {
+  const m = reps.match(/^(\d+)\s*s$/);
+  if (!m) return reps;
+  const n = +m[1];
+  return n < 60 ? `${n} s` : `${Math.floor(n / 60)} min${n % 60 ? ` ${String(n % 60).padStart(2, '0')}` : ''}`;
+}
 
 export function TrainScreen() {
   const [tab, setTab] = useState<'programmes' | 'exercices' | 'routines'>('programmes');
@@ -40,6 +48,8 @@ function Programs() {
     { f: 'cardio', d: 15, l: 'Cardio express', icon: 'flame' },
     { f: 'full', d: 45, l: 'Corps entier', icon: 'bolt' },
     { f: 'fessiers', d: 30, l: 'Fessiers', icon: 'target' },
+    { f: 'yoga', d: 30, l: 'Yoga', icon: 'lotus' },
+    { f: 'pilates', d: 15, l: 'Pilates', icon: 'shield' },
   ];
   return (
     <>
@@ -62,7 +72,7 @@ function Programs() {
       <Section title="Séances express" />
       <div className="grid2">
         {quick.map((q) => (
-          <button key={q.l} className="card pad" style={{ textAlign: 'left' }} onClick={() => { const pr = quickWorkout(q.f, q.d, profile!); upsert('programs', pr); nav.open({ kind: 'workout', program: pr, dayId: pr.days[0].id }); }}>
+          <button key={q.l} className="card pad" style={{ textAlign: 'left' }} onClick={() => { const pr = quickWorkout(q.f, q.d, profile!); upsert('programs', pr); startDay(nav, pr, pr.days[0].id); }}>
             <span className="medallion" style={{ width: 36, height: 36 }}><Icon name={q.icon} size={18} /></span>
             <div style={{ marginTop: 10, fontWeight: 600 }}>{q.l}</div>
             <div className="small muted">{q.d} min</div>
@@ -89,7 +99,7 @@ function Programs() {
 }
 
 export function ProgramDetail({ id }: { id: string }) {
-  const { programs, upsertMany, remove, toast } = useStore();
+  const { programs, upsert, upsertMany, remove, toast } = useStore();
   const nav = useNav();
   const p = programs.find((x) => x.id === id);
   if (!p) return <div className="screen sub"><Header onBack={nav.back} /><Empty icon="info" title="Programme introuvable" /></div>;
@@ -99,7 +109,8 @@ export function ProgramDetail({ id }: { id: string }) {
   };
   return (
     <div className="screen sub">
-      <Header onBack={nav.back} eyebrow={`${GOAL_LABEL[p.goal]} · ${LEVEL_LABEL[p.level]}`} title={p.name} />
+      <Header onBack={nav.back} eyebrow={`${GOAL_LABEL[p.goal]} · ${LEVEL_LABEL[p.level]}`} title={p.name} right={<button className="icon-btn" onClick={() => { const n = prompt('Nom du programme', p.name); if (n && n.trim()) upsert('programs', { ...p, name: n.trim() }); }} aria-label="Renommer"><Icon name="edit" size={17} /></button>} />
+      <div className="card pad row" style={{ justifyContent: 'space-between', marginBottom: 12 }}><span className="label">Durée du programme</span><Stepper value={p.weeks} onChange={(v) => upsert('programs', { ...p, weeks: v })} min={1} max={52} unit="sem." /></div>
       <div className="grid3">
         <div className="card kpi center"><div className="num">{p.frequency}×</div><div className="tiny muted">par semaine</div></div>
         <div className="card kpi center"><div className="num">{p.durationMin}′</div><div className="tiny muted">par séance</div></div>
@@ -119,7 +130,7 @@ export function ProgramDetail({ id }: { id: string }) {
               <Icon name="right" size={18} className="chev" />
             </div>
             <div className="row" style={{ marginTop: 12, gap: 6 }}>
-              {d.items.slice(0, 6).map((it) => <Thumb key={it.exerciseId} pose={exById(it.exerciseId)?.pose ?? 'squat'} size={40} />)}
+              {d.items.slice(0, 6).map((it, k) => <Thumb key={k} pose={exById(it.exerciseId)?.pose ?? 'squat'} size={40} />)}
             </div>
           </button>
         ))}
@@ -138,16 +149,19 @@ export function ProgramDetail({ id }: { id: string }) {
 }
 
 export function ProgramDayView({ programId, dayId }: { programId: string; dayId: string }) {
-  const { programs, sessions } = useStore();
+  const { programs, sessions, upsert, toast } = useStore();
   const nav = useNav();
+  const [edit, setEdit] = useState(false);
+  const [picker, setPicker] = useState<number | 'add' | null>(null);
   const p = programs.find((x) => x.id === programId);
   const d = p?.days.find((x) => x.id === dayId);
   if (!p || !d) return <div className="screen sub"><Header onBack={nav.back} /><Empty icon="info" title="Séance introuvable" /></div>;
+  if (edit) return <DayEditor program={p} dayId={d.id} onDone={async (np) => { await upsert('programs', np); toast('Séance modifiée'); setEdit(false); }} onCancel={() => setEdit(false)} picker={picker} setPicker={setPicker} />;
   const warm = d.warmupRoutineId ? routineById(d.warmupRoutineId) : undefined;
   const cool = d.cooldownRoutineId ? routineById(d.cooldownRoutineId) : undefined;
   return (
     <div className="screen sub">
-      <Header onBack={nav.back} backLabel={p.name.length > 22 ? 'Programme' : p.name} eyebrow={d.focus} title={d.name} />
+      <Header onBack={nav.back} backLabel={p.name.length > 22 ? 'Programme' : p.name} eyebrow={d.focus} title={d.name} right={<button className="icon-btn" onClick={() => setEdit(true)} aria-label="Modifier la séance"><Icon name="edit" size={17} /></button>} />
       {warm && (
         <button className="card pad row" style={{ width: '100%', textAlign: 'left', marginBottom: 12 }} onClick={() => nav.open({ kind: 'routine', routineId: warm.id })}>
           <span className="medallion"><Icon name="sun" size={19} /></span>
@@ -164,7 +178,7 @@ export function ProgramDayView({ programId, dayId }: { programId: string; dayId:
               <Thumb pose={ex?.pose ?? 'squat'} />
               <div className="grow">
                 <b className="ellipsis" style={{ display: 'block' }}>{ex?.name}</b>
-                <span className="small muted">{it.sets} × {it.reps} · repos {it.restSec} s</span>
+                <span className="small muted">{it.restSec ? `${it.sets} × ${it.reps} · repos ${it.restSec} s` : `${prettySec(it.reps)}${it.note ? ' · ' + it.note : ''}`}</span>
                 {sug && <div className="tiny" style={{ color: 'var(--gold)' }}>{sug.text}</div>}
               </div>
               <Icon name="right" size={18} className="chev" />
@@ -180,7 +194,7 @@ export function ProgramDayView({ programId, dayId }: { programId: string; dayId:
           <Icon name="play" size={18} className="chev" />
         </button>
       )}
-      <button className="btn block" style={{ marginTop: 20 }} onClick={() => nav.open({ kind: 'workout', program: p, dayId: d.id })}><Icon name="play" size={18} fill />Commencer la séance</button>
+      <button className="btn block" style={{ marginTop: 20 }} onClick={() => startDay(nav, p, d.id)}><Icon name="play" size={18} fill />{p.style && p.style !== 'renfo' || d.style ? 'Lancer la séance guidée' : 'Commencer la séance'}</button>
     </div>
   );
 }
@@ -195,7 +209,9 @@ export function NewProgram() {
   const [location, setLocation] = useState<Location>(pr.location);
   const [equipment, setEquipment] = useState<Equipment[]>(pr.equipment);
   const [freq, setFreq] = useState(Math.min(4, pr.sessionsPerWeek));
-  const preview = useMemo(() => generateProgram({ goal, level, duration, location, equipment, frequency: freq }), [goal, level, duration, location, equipment, freq]);
+  const soft0: ('renfo' | 'yoga' | 'pilates' | 'yoga_pilates' | 'mobilite') = pr.disciplines.includes('yoga') && pr.disciplines.includes('pilates') ? 'yoga_pilates' : pr.disciplines.includes('yoga') ? 'yoga' : pr.disciplines.includes('pilates') ? 'pilates' : 'renfo';
+  const [kind, setKind] = useState<'renfo' | 'yoga' | 'pilates' | 'yoga_pilates' | 'mobilite'>(soft0);
+  const preview = useMemo(() => (kind === 'renfo' ? generateProgram({ goal, level, duration, location, equipment, frequency: freq }) : generateSoftProgram(kind === 'yoga_pilates' ? ['yoga', 'pilates'] : [kind], duration, level, freq, goal === 'mobilite' ? 'mobilite' : 'bien_etre')), [kind, goal, level, duration, location, equipment, freq]);
   const save = async () => {
     await upsertMany('programs', programs.filter((x) => !x.custom).map((x) => ({ ...x, active: false })));
     await upsert('programs', preview);
@@ -207,15 +223,19 @@ export function NewProgram() {
   return (
     <div className="screen sub">
       <Header onBack={nav.back} eyebrow="Programme personnalisé" title="Nouveau programme" />
+      <div className="label" style={{ marginBottom: 10 }}>Type de séances</div>
+      <div className="wrap" style={{ marginBottom: 20 }}>{([['renfo', 'Renforcement / musculation'], ['yoga', 'Yoga'], ['pilates', 'Pilates'], ['yoga_pilates', 'Yoga + Pilates'], ['mobilite', 'Mobilité']] as const).map(([k, l]) => <button key={k} className={`chip ${kind === k ? 'gold' : ''}`} onClick={() => setKind(k)}>{l}</button>)}</div>
+      {kind === 'renfo' && <>
       <div className="label" style={{ marginBottom: 10 }}>Objectif</div>
       <div className="wrap">{goals.map((g) => <button key={g} className={`chip ${goal === g ? 'on' : ''}`} onClick={() => setGoal(g)}>{g === 'competition' ? 'Renfo coureur' : GOAL_SHORT[g]}</button>)}</div>
+      </>}
       <div className="label" style={{ margin: '20px 0 10px' }}>Niveau</div>
       <Seg value={level} onChange={setLevel} options={[{ v: 'debutant', l: 'Débutant' }, { v: 'intermediaire', l: 'Intermédiaire' }, { v: 'avance', l: 'Avancé' }]} />
       <div className="label" style={{ margin: '20px 0 10px' }}>Durée</div>
       <Seg value={String(duration) as '15'} onChange={(v) => setDuration(+v as Duration)} options={[15, 30, 45, 60].map((d) => ({ v: String(d) as '15', l: `${d} min` }))} />
-      <div className="label" style={{ margin: '20px 0 10px' }}>Lieu</div>
-      <Seg value={location} onChange={setLocation} options={[{ v: 'domicile', l: 'Domicile' }, { v: 'salle', l: 'Salle' }, { v: 'exterieur', l: 'Extérieur' }]} />
-      {location !== 'salle' && (
+      {kind === 'renfo' && <><div className="label" style={{ margin: '20px 0 10px' }}>Lieu</div>
+      <Seg value={location} onChange={setLocation} options={[{ v: 'domicile', l: 'Domicile' }, { v: 'salle', l: 'Salle' }, { v: 'exterieur', l: 'Extérieur' }]} /></>}
+      {kind === 'renfo' && location !== 'salle' && (
         <>
           <div className="label" style={{ margin: '20px 0 10px' }}>Matériel</div>
           <div className="row" style={{ marginBottom: 10, gap: 8 }}>
@@ -232,7 +252,7 @@ export function NewProgram() {
           <div key={d.id} className="card pad">
             <div className="h3">{d.name}</div>
             <div className="small muted" style={{ marginBottom: 8 }}>{d.focus}</div>
-            {d.items.map((it) => <div key={it.exerciseId} className="row small" style={{ padding: '5px 0' }}><span className="grow">{exById(it.exerciseId)?.name}</span><span className="muted num">{it.sets} × {it.reps}</span></div>)}
+            {d.items.map((it, k) => <div key={k} className="row small" style={{ padding: '5px 0' }}><span className="grow">{exById(it.exerciseId)?.name}</span><span className="muted num">{it.sets > 1 ? `${it.sets} × ` : ''}{prettySec(it.reps)}</span></div>)}
           </div>
         ))}
       </div>
@@ -328,9 +348,11 @@ export function ExerciseDetail({ id }: { id: string }) {
 
 function RoutineList() {
   const nav = useNav();
+  const [kind, setKind] = useState<string>('tous');
   return (
     <div className="stack">
-      {ROUTINES.map((r) => (
+      <div className="chips">{['tous', 'yoga', 'pilates', 'mobilite', 'echauffement', 'etirements', 'recuperation', 'retour_au_calme'].map((k) => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{k === 'tous' ? 'Toutes' : ROUTINE_KIND_LABEL[k as keyof typeof ROUTINE_KIND_LABEL]}</button>)}</div>
+      {ROUTINES.filter((r) => kind === 'tous' || r.kind === kind).map((r) => (
         <button key={r.id} className="card pad" style={{ textAlign: 'left' }} onClick={() => nav.push({ k: 'routine', id: r.id })}>
           <div className="row">
             <Thumb pose={exById(r.steps[Math.min(1, r.steps.length - 1)].exerciseId)?.pose ?? 'walk'} size={56} />
@@ -373,3 +395,74 @@ export function RoutineDetail({ id }: { id: string }) {
 }
 
 export type { Program };
+
+
+/** Éditeur d'une journée de programme */
+function DayEditor({ program, dayId, onDone, onCancel, picker, setPicker }: { program: Program; dayId: string; onDone: (p: Program) => void; onCancel: () => void; picker: number | 'add' | null; setPicker: (v: number | 'add' | null) => void }) {
+  const day = program.days.find((x) => x.id === dayId)!;
+  const [name, setName] = useState(day.name);
+  const [items, setItems] = useState<ProgramItem[]>(day.items.map((i) => ({ ...i })));
+  const guided = !!(day.style ?? program.style) && (day.style ?? program.style) !== 'renfo';
+  const upd = (i: number, patch: Partial<ProgramItem>) => setItems((L) => L.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  const move = (i: number, d: number) => setItems((L) => { const a = [...L]; const j = i + d; if (j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; });
+  const secOf = (reps: string) => parseInt(reps, 10) || 30;
+  const save = () => onDone({ ...program, days: program.days.map((x) => (x.id === dayId ? { ...x, name: name.trim() || x.name, items } : x)) });
+  return (
+    <div className="screen sub">
+      <Header onBack={onCancel} backLabel="Annuler" eyebrow="Modifier" title="Séance" right={<button className="btn sm" onClick={save}>Enregistrer</button>} />
+      <div className="field"><label>Nom de la séance</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="stack">
+        {items.map((it, i) => {
+          const ex = exById(it.exerciseId);
+          const timed = /s$/.test(it.reps.trim()) || ex?.mode === 'temps';
+          return (
+            <div key={i} className="card pad">
+              <div className="row">
+                <Thumb pose={ex?.pose ?? 'squat'} size={44} />
+                <b className="grow small">{ex?.name}</b>
+                <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => move(i, -1)} aria-label="Monter" disabled={i === 0}><span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><Icon name="down" size={15} /></span></button>
+                <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => move(i, 1)} aria-label="Descendre" disabled={i === items.length - 1}><Icon name="down" size={15} /></button>
+                <button className="icon-btn" style={{ width: 34, height: 34, color: 'var(--danger)' }} onClick={() => setItems(items.filter((_, k) => k !== i))} aria-label="Supprimer"><Icon name="trash" size={15} /></button>
+              </div>
+              <div className="grid2" style={{ marginTop: 12, gap: 10 }}>
+                {!guided && <div><div className="tiny muted" style={{ marginBottom: 4 }}>Séries</div><Stepper value={it.sets} onChange={(v) => upd(i, { sets: v })} min={1} max={10} /></div>}
+                {timed ? (
+                  <div><div className="tiny muted" style={{ marginBottom: 4 }}>Durée</div><Stepper value={secOf(it.reps)} onChange={(v) => upd(i, { reps: `${v} s` })} min={10} max={600} step={guided ? 15 : 5} unit="s" /></div>
+                ) : (
+                  <div><div className="tiny muted" style={{ marginBottom: 4 }}>Répétitions</div><input className="input num" style={{ height: 44 }} value={it.reps} onChange={(e) => upd(i, { reps: e.target.value })} /></div>
+                )}
+                {!guided && <div><div className="tiny muted" style={{ marginBottom: 4 }}>Repos</div><Stepper value={it.restSec} onChange={(v) => upd(i, { restSec: v })} min={0} max={300} step={15} unit="s" /></div>}
+              </div>
+              <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={() => setPicker(i)}><Icon name="swap" size={15} />Remplacer l’exercice</button>
+            </div>
+          );
+        })}
+      </div>
+      <button className="btn block ghost" style={{ marginTop: 14 }} onClick={() => setPicker('add')}><Icon name="plus" size={18} />Ajouter un exercice</button>
+      <button className="btn block" style={{ marginTop: 10 }} onClick={save}>Enregistrer la séance</button>
+      <ExercisePicker open={picker !== null} onClose={() => setPicker(null)} preferCat={typeof picker === 'number' ? exById(items[picker]?.exerciseId)?.category : undefined} onPick={(id) => {
+        const ex = exById(id)!;
+        const base: ProgramItem = guided ? { exerciseId: id, sets: 1, reps: `${ex.unilateral ? 90 : 60} s`, restSec: 0 } : { exerciseId: id, sets: 3, reps: ex.mode === 'temps' ? '30 s' : '10-12', restSec: 60 };
+        if (picker === 'add') setItems([...items, base]);
+        else if (typeof picker === 'number') upd(picker, { exerciseId: id, reps: ex.mode === 'temps' && !/s$/.test(items[picker].reps) ? '30 s' : items[picker].reps });
+        setPicker(null);
+      }} />
+    </div>
+  );
+}
+
+function ExercisePicker({ open, onClose, onPick, preferCat }: { open: boolean; onClose: () => void; onPick: (id: string) => void; preferCat?: ExerciseCategory }) {
+  const [cat, setCat] = useState<ExerciseCategory | 'tous'>(preferCat ?? 'tous');
+  const [q, setQ] = useState('');
+  const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const list = EXERCISES.filter((e) => (cat === 'tous' || e.category === cat) && (!q || norm(e.name).includes(norm(q))));
+  return (
+    <Sheet open={open} onClose={onClose} title="Choisir un exercice">
+      <input className="input" placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />
+      <div className="chips">{(['tous', ...Object.keys(CATEGORY_LABEL)] as (ExerciseCategory | 'tous')[]).map((c) => <button key={c} className={`chip ${cat === c ? 'on' : ''}`} onClick={() => setCat(c)}>{c === 'tous' ? 'Tous' : CATEGORY_LABEL[c]}</button>)}</div>
+      <div className="card list" style={{ marginTop: 8 }}>
+        {list.map((e) => <button key={e.id} className="item" onClick={() => onPick(e.id)}><Thumb pose={e.pose} size={44} /><div className="grow"><b className="small">{e.name}</b><div className="tiny muted">{LEVEL_LABEL[e.level]} · {e.equipment.length ? e.equipment.map((x) => EQUIPMENT_LABEL[x]).join(', ') : 'sans matériel'}</div></div></button>)}
+      </div>
+    </Sheet>
+  );
+}

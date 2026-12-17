@@ -1,5 +1,5 @@
 // Agenda d'entraînement : sorties du plan running + séances du programme de renforcement
-import type { PlannedRun, Profile, Program, ProgramDay, Session } from '../data/types';
+import type { PlannedRun, Profile, Program, ProgramDay, ProgramStyle, Session } from '../data/types';
 import { RUN_TYPE_LABEL } from '../data/types';
 import type { FullPlan } from './running';
 import { addDays, mondayOf, weekday, daysBetween } from './dates';
@@ -15,6 +15,7 @@ export interface Planned {
   programId?: string;
   day?: ProgramDay;
   doneSessionId?: string;
+  style?: ProgramStyle;
 }
 
 /** Séances prévues sur une semaine (lundi donné) */
@@ -41,7 +42,9 @@ export function weekSchedule(monday: string, profile: Profile, plan: FullPlan | 
       const pd = program.days[(((weekIdx * slots.length + i) % n) + n) % n];
       const date = addDays(monday, d);
       const done = sessions.find((s) => s.programId === program.id && s.date.slice(0, 10) === date);
-      out.push({ date, kind: 'muscu', title: pd.name, sub: `${pd.items.length} exercices · ${program.durationMin} min`, durationMin: program.durationMin, programId: program.id, day: pd, doneSessionId: done?.id });
+      const style = pd.style ?? program.style;
+      const guided = !!style && style !== 'renfo';
+      out.push({ date, kind: 'muscu', title: pd.name, sub: guided ? `Séance guidée · ${program.durationMin} min` : `${pd.items.length} exercices · ${program.durationMin} min`, durationMin: program.durationMin, programId: program.id, day: pd, doneSessionId: done?.id, style });
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'run' ? -1 : 1));

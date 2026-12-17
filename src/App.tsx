@@ -14,6 +14,7 @@ import { WorkoutPlayer } from './ui/screens/Workout';
 import { RoutinePlayer } from './ui/screens/RoutinePlayer';
 import { CoachChat } from './ui/screens/Coach';
 import { CloudBridge } from './sync/SyncPanel';
+import { GoalsView } from './ui/screens/Goals';
 
 const TABS: { k: Tab; label: string; icon: string }[] = [
   { k: 'accueil', label: 'Accueil', icon: 'home' },
@@ -29,6 +30,9 @@ function useTheme(theme: 'auto' | 'clair' | 'sombre') {
     const apply = () => {
       const dark = theme === 'sombre' || (theme === 'auto' && mq.matches);
       document.documentElement.dataset.theme = dark ? 'sombre' : 'clair';
+      document.documentElement.style.background = dark ? '#09090a' : '#f6f2ea';
+      try { localStorage.setItem('kf-theme', theme); } catch { /* stockage indisponible */ }
+      document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute('content', dark ? 'black-translucent' : 'default');
       document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#09090a' : '#f6f2ea'));
     };
     apply();
@@ -62,6 +66,7 @@ function renderRoute(r: Route) {
     case 'profile': return <ProfileEdit />;
     case 'integrations': return <Integrations />;
     case 'settings': return <SettingsView />;
+    case 'goals': return <GoalsView />;
   }
 }
 
@@ -119,7 +124,7 @@ export default function App() {
           </nav>
         )}
         {overlay?.kind === 'workout' && overlay.program && <WorkoutPlayer program={overlay.program} dayId={overlay.dayId!} />}
-        {overlay?.kind === 'routine' && overlay.routineId && <RoutinePlayer id={overlay.routineId} />}
+        {overlay?.kind === 'routine' && (overlay.routine || overlay.routineId) && <RoutinePlayer id={overlay.routineId} routine={overlay.routine} />}
         {overlay?.kind === 'coach' && <CoachChat />}
         <Toasts />
       </div>

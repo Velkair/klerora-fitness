@@ -6,7 +6,7 @@ import { answer, askClaude, currentVdot, newMessage } from '../../engine/coach';
 import { today } from '../../engine/dates';
 import { createPlan } from '../../engine/running';
 import { Icon } from '../Icon';
-import { useNav, type Route, type Tab } from '../nav';
+import { startDay, useNav, type Route, type Tab } from '../nav';
 
 const SUGGESTIONS = ['Je veux courir le semi en 1h45', 'Prépare-moi une semaine de course', 'Je suis fatigué, adapte ma séance', 'Analyse ma dernière sortie', 'Fais-moi une séance de jambes de 30 minutes', 'Mes progrès ce mois-ci'];
 
@@ -61,7 +61,7 @@ export function CoachChat() {
       nav.go(tab, route);
     } else if (a.kind === 'saveWorkout') {
       await upsert('programs', a.program);
-      nav.open({ kind: 'workout', program: a.program, dayId: a.program.days[0].id });
+      startDay(nav, a.program, a.program.days[0].id);
     } else if (a.kind === 'createRunPlan') {
       const p = profile!;
       const plan = createPlan({ goal: a.goal, targetSec: a.targetSec, startDate: today(), sessionsPerWeek: p.runSessionsPerWeek, currentKm: p.runKmPerWeek, currentVdot: currentVdot({ profile: p, sessions }).v, level: p.level, days: p.trainingDays, weeks: a.weeks });
